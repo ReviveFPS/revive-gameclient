@@ -1413,7 +1413,7 @@ void function ServerCallback_OnEntityKilled( attackerEHandle, victimEHandle, int
 
 	// R2Revive
 	foreach ( callbackFunc in file.r2rEntityKilledCallbacks )
-		callbackFunc( attacker, victim, scriptDamageType, expect int( damageSourceId ) )
+		callbackFunc( attacker, victim, scriptDamageType, damageSourceId )
 
 	//if it's an auto titan, the obit was already printed when doomed
 	if ( (victim.IsTitan()) && (!victim.IsPlayer()) )

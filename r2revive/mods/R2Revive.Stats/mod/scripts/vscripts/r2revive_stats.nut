@@ -109,11 +109,12 @@ string function EntityType( entity ent )
 	if ( ent.IsTitan() )
 		return "auto_titan"
 
-	var signifier = ent.GetSignifierName()
-	if ( signifier == null )
+	var signifierName = ent.GetSignifierName()
+	if ( signifierName == null )
 		return "other"
 
-	switch ( expect string( signifier ) )
+	string signifier = expect string( signifierName )
+	switch ( signifier )
 	{
 		case "npc_soldier":
 			return "grunt"
@@ -141,7 +142,7 @@ string function EntityType( entity ent )
 			return "world"
 	}
 
-	return expect string( signifier )
+	return signifier
 }
 
 void function PollThink()
