@@ -10,6 +10,7 @@ const float R2R_STATS_POLL_INTERVAL = 0.5
 
 struct {
 	table<int, string> damageSourceNames
+	table<int, string> gameStateNames
 	table<string, int> roster
 	int gameState = -1
 	bool gameEnded = false
@@ -21,13 +22,33 @@ void function R2R_Stats_Init()
 	if ( IsLobby() )
 		return
 
-	table damageSourceIdEnum = expect table( getconsttable().eDamageSourceId )
-	foreach ( name, id in damageSourceIdEnum )
-		file.damageSourceNames[ expect int( id ) ] <- expect string( name )
+	try
+	{
+		file.damageSourceNames = EnumNames( "eDamageSourceId" )
+		file.gameStateNames = EnumNames( "eGameState" )
+	}
+	catch ( ex )
+	{
+		printt( "[R2Revive.Stats] enum lookup failed:", ex )
+	}
 
 	R2R_AddCallback_OnEntityKilled( OnEntityKilled )
 	R2R_AddCallback_OnTitanKilled( OnTitanKilled )
 	thread PollThink()
+}
+
+// Script enums live in the const table, so their names can be looked up by value (e.g. damage source -> weapon)
+table<int, string> function EnumNames( string enumName )
+{
+	table<int, string> names
+	foreach ( name, value in expect table( getconsttable()[ enumName ] ) )
+		names[ expect int( value ) ] <- expect string( name )
+	return names
+}
+
+string function GameStateName( int state )
+{
+	return ( state in file.gameStateNames ) ? file.gameStateNames[ state ] : string( state )
 }
 
 void function OnEntityKilled( entity attacker, entity victim, int scriptDamageType, int damageSourceId )
@@ -194,7 +215,7 @@ void function LogGameStart()
 		map = GetMapName(),
 		mode = GAMETYPE,
 		team = player.GetTeam(),
-		state = GameStateToString(),
+		state = GameStateName( file.gameState ),
 		players = players
 	}
 	event[ "local" ] <- player.GetPlayerName()
@@ -209,7 +230,7 @@ void function PollGameState()
 		return
 
 	file.gameState = state
-	Append( { event = "game_state", state = GameStateToString() } )
+	Append( { event = "game_state", state = GameStateName( state ) } )
 
 	if ( file.gameEnded )
 		return
@@ -221,17 +242,31 @@ void function PollGameState()
 	}
 }
 
+// Win/loss by team score: ours vs the best other team (works for two teams and FFA)
 void function LogGameEnd()
 {
 	entity player = GetLocalClientPlayer()
 	int team = player.GetTeam()
-	int winner = GetWinningTeam()
+	int scoreUs = GameRules_GetTeamScore( team )
+	int scoreThem = 0
+	if ( IsFFAGame() )
+	{
+		foreach ( p in GetPlayerArray() )
+		{
+			if ( p.GetTeam() != team && GameRules_GetTeamScore( p.GetTeam() ) > scoreThem )
+				scoreThem = GameRules_GetTeamScore( p.GetTeam() )
+		}
+	}
+	else
+	{
+		scoreThem = GameRules_GetTeamScore( team == TEAM_IMC ? TEAM_MILITIA : TEAM_IMC )
+	}
 
-	string result = "loss"
-	if ( winner == team )
+	string result = "draw"
+	if ( scoreUs > scoreThem )
 		result = "win"
-	else if ( winner == TEAM_UNASSIGNED )
-		result = "draw"
+	else if ( scoreUs < scoreThem )
+		result = "loss"
 
 	array<table> scoreboard
 	foreach ( p in GetPlayerArray() )
@@ -251,15 +286,13 @@ void function LogGameEnd()
 		} )
 	}
 
-	table event = {
+	Append( {
 		event = "game_end",
 		result = result,
-		score_us = GameRules_GetTeamScore( team ),
+		score_us = scoreUs,
+		score_them = scoreThem,
 		scoreboard = scoreboard
-	}
-	if ( !IsFFAGame() )
-		event[ "score_them" ] <- GameRules_GetTeamScore( GetOtherTeam( team ) )
-	Append( event )
+	} )
 }
 
 // A titan soul lives from titanfall until the titan dies and survives embark/disembark, so a new soul = a new titanfall
