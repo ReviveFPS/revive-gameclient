@@ -53,6 +53,10 @@ global function ServerCallback_GiveMatchLossProtection
 global function ServerCallback_OnEntityKilled
 global function ServerCallback_OnTitanKilled
 
+// R2Revive
+global function R2R_AddCallback_OnEntityKilled
+global function R2R_AddCallback_OnTitanKilled
+
 global function ShouldShowSpawnAsTitanHint
 global function ServerCallback_SetAssistInformation
 
@@ -70,6 +74,10 @@ struct {
 	var law_missile_tracer = null
 	float nextSpawnTime = 0.0
 	entity lastEarnedReward // primarily used to check if we should still show the reward message after a delay
+
+	// R2Revive
+	array< void functionref( entity, entity, int, int ) > r2rEntityKilledCallbacks
+	array< void functionref( entity, entity, int, int ) > r2rTitanKilledCallbacks
 } file
 
 struct BloodDecalParams
@@ -1403,6 +1411,10 @@ void function ServerCallback_OnEntityKilled( attackerEHandle, victimEHandle, int
 		thread PlayKillConfirmedSound( "HUD_Grunt_Killed_Indicator" )
 	}
 
+	// R2Revive
+	foreach ( callbackFunc in file.r2rEntityKilledCallbacks )
+		callbackFunc( attacker, victim, scriptDamageType, expect int( damageSourceId ) )
+
 	//if it's an auto titan, the obit was already printed when doomed
 	if ( (victim.IsTitan()) && (!victim.IsPlayer()) )
 		return
@@ -1440,6 +1452,21 @@ void function ServerCallback_OnTitanKilled( int attackerEHandle, int victimEHand
 	//Obit: titans get scored/obits when doomed, so we don't want to just see "Player" in the obit, we want to see "Player's Titan"
 	bool victimIsOwnedTitan = victim.IsPlayer()
 	Obituary( attacker, "", victim, scriptDamageType, damageSourceId, isHeadShot, victimIsOwnedTitan )
+
+	// R2Revive
+	foreach ( callbackFunc in file.r2rTitanKilledCallbacks )
+		callbackFunc( attacker, victim, scriptDamageType, damageSourceId )
+}
+
+// R2Revive: lets the R2Revive.Stats mod see every kill and titan doom the server reports
+void function R2R_AddCallback_OnEntityKilled( void functionref( entity, entity, int, int ) callbackFunc )
+{
+	file.r2rEntityKilledCallbacks.append( callbackFunc )
+}
+
+void function R2R_AddCallback_OnTitanKilled( void functionref( entity, entity, int, int ) callbackFunc )
+{
+	file.r2rTitanKilledCallbacks.append( callbackFunc )
 }
 
 function PlayTargetEliminatedTitanVO( attacker, victim )

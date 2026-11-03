@@ -1,0 +1,16 @@
+{
+	"Name": "R2Revive.Stats",
+	"Description": "Logs kills, deaths, titanfalls, joins/leaves and match results to R2Revive\\stats\\r2revive_stats.jsonl",
+	"Version": "0.1.0",
+	"LoadPriority": 1,
+	"RequiredOnClient": false,
+	"Scripts": [
+		{
+			"Path": "r2revive_stats.nut",
+			"RunOn": "CLIENT && MP",
+			"ClientCallback": {
+				"After": "R2R_Stats_Init"
+			}
+		}
+	]
+}
