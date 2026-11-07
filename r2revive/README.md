@@ -37,23 +37,34 @@ the client). Lines after a `game_start` belong to that game until the next `game
 
 | `event` | Fields |
 |---|---|
-| `game_start` | `map`, `mode`, `local` (your name), `team`, `state`, `players` (name, team) |
+| `game_start` | `schema`, `source` (`client`), `map`, `mode`, `local` (your name), `local_id`, `team`, `state`, `players` (name, id, team) |
 | `game_state` | `state` (`Prematch`, `Playing`, `WinnerDetermined`, `Epilogue`, `Postmatch`, ...) |
-| `game_end` | `result` (`win`/`loss`/`draw`), `score_us`, `score_them` (not in FFA), `scoreboard` (per player: name, team, score, assault, defense, kills, pilot_kills, titan_kills, npc_kills, assists, deaths) |
-| `kill` | `attacker`, `attacker_type`, `victim`, `victim_type`, `weapon`, `headshot`, `local` |
-| `titan_kill` | same fields as `kill`; a titan was doomed |
-| `titanfall` | `player` (only your own titanfalls) |
-| `player_join` / `player_leave` | `name`, `team` |
+| `score` | `score_us`, `score_them`, `titans_us`, `titans_them`; the first when the match has synced, then at most every 5 s when any of them changed |
+| `game_end` | `result` (`win`/`loss`/`draw`), `score_us`, `score_them` (not in FFA), `scoreboard` (per player: name, id, team, score, assault, defense, kills, pilot_kills, titan_kills, npc_kills, assists, deaths) |
+| `kill` | `attacker`, `attacker_id`, `attacker_type`, `attacker_team`, `attacker_x`, `attacker_y`, `attacker_z`, `attacker_pitch`, `attacker_yaw`, `attacker_embarking`, the same ten for `victim`, `weapon`, `headshot`, `local`, `first_hit`, `goose` |
+| `titan_kill` | same fields as `kill`, without `first_hit` and `goose`; a titan was doomed |
+| `eject` | `player`, `id`, `team`, `x`, `y`, `z`, `local` (`self` or empty); any player was launched out of their titan |
+| `titan_call` | `x`, `y`, `z`; your titan is inbound |
+| `titanfall` | `player`, `id`, `team`, `x`, `y`, `z`, `local` (`self` or empty); any player went from no titan to having one during play |
+| `embark` / `disembark` | `x`, `y`, `z`; you got in or out of your titan. `disembark` includes ejecting and the titan dying. |
+| `assist` | `name`, `id`, `team`, `total`, `local` (`self` or empty); that player's assist count went up |
+| `player_join` / `player_leave` | `name`, `id`, `team` |
 
 - `*_type`: `pilot` / `titan` for players on foot / in a titan, `auto_titan`, `grunt`, `spectre`, `stalker`, `reaper`,
   `drone`, `tick`, `turret`, `marvin`, `prowler`, `dropship`, `world`.
 - Auto-titans are named after their owner. `local` is `attacker`, `pet` (your auto-titan), `victim` or empty.
 - `weapon` is the damage source's internal name, e.g. `mp_weapon_sniper`, `damagedef_titan_fall`.
-- The match ends at `WinnerDetermined`, or at `Epilogue`/`Postmatch` in round-based modes. Leaving early means no `game_end`.
+- `id`, `local_id` and `*_id` are the player's account id; use these rather than names, which can change. Auto-titans carry their owner's. The field is missing when the client can't read the id, which may be the case for other players.
+- Positions and angles are rounded to whole numbers; `z` is height. `*_pitch` and `*_yaw` are for players only. All of a side's team, position and angle fields are missing if the game no longer has that entity.
+- `*_embarking` is `true` when that player was getting into their own titan, and missing otherwise.
+- `first_hit` is on your own kills and deaths against another player: `me` or `them`, whoever landed the first hit of that fight. It's missing if neither of you hit the other in the last 8 s.
+- `goose` is `true` when a player or titan killed a pilot who had ejected and hadn't landed yet, and missing otherwise. `local` shows whether you were the killer or the goose. The landing is sampled twice a second, so a kill just after landing can occasionally count.
+- The match ends at `WinnerDetermined`, or at `Epilogue`/`Postmatch` in round-based modes. Leaving early means no `game_end`; the last `score` line is the score when you left, at most about 5 s old.
+- `schema` is 2. Games with no `schema` on their `game_start` are schema 1 and have none of the `score`, `titan_call`, `embark`, `disembark` and `assist` events or the new `kill` fields, and their `titanfall` lines are your own only and overcounted.
 
-Kills come from hooks added to the stock `client/cl_player.gnut`. The mod ships it as a file override (see git history
-for the stock copy), with the hook lines marked `// R2Revive`. Game state, titanfalls and the roster are polled twice a
-second.
+Kills, titan dooms and your hits on others come from hooks added to the stock `client/cl_player.gnut`, and hits on you from
+the stock `client/cl_damage_indicator.gnut`. The mod ships both as file overrides (stock copies: NorthstarMods commits `22a9dc50` and `c1649d1e`),
+with the hook lines marked `// R2Revive`. Game state, scores, titans, assists and the roster are polled twice a second.
 
 `py -3 -I stats_summary.py` prints a line per game and lifetime totals: frags vs players and AI, titan kills, deaths,
 K/D, kills as pilot / titan / by auto-titan, headshots, titanfalls, top weapons, plus the scoreboard's own

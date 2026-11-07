@@ -13,21 +13,29 @@ DEFAULT_LOG = r"C:\Program Files\EA Games\Titanfall2\R2Revive\stats\r2revive_sta
 PLAYER_TYPES = ("pilot", "titan")  # victim_type of a player killed on foot / inside their titan
 NOT_AI = PLAYER_TYPES + ("auto_titan", "world")  # auto-titans are counted by titan_kill (doomed) events instead
 MINE = ("attacker", "pet")  # kills by me, or by my auto-titan
+UNCONNECTED = "unconnected"  # GetPlayerName() before the name has synced, which game_start can log as the local name
 
 
 class Game:
     def __init__(self, start):
         self.start, self.end = start, None
-        self.local = start.get("local") if start else None
+        self.local = None
+        self.learn_local(start.get("local") if start else None)
         self.player_kills = self.titan_kills = self.ai_kills = 0
         self.kills_as_pilot = self.kills_as_titan = self.pet_kills = 0
         self.deaths = self.headshots = self.titanfalls = 0
         self.weapons = collections.Counter()
         self.killed_by = collections.Counter()
 
+    def learn_local(self, name):
+        """Take the local player's name from the first event that has the real one."""
+        if self.local is None and name != UNCONNECTED:
+            self.local = name or None
+
     def add_kill(self, e):
         role, victim_type = e.get("local", ""), e.get("victim_type", "")
         if role in MINE:
+            self.learn_local(e.get("attacker"))
             if victim_type in PLAYER_TYPES:
                 self.player_kills += 1
             elif victim_type not in NOT_AI:
@@ -43,6 +51,7 @@ class Game:
             self.headshots += bool(e.get("headshot"))
             self.weapons[e.get("weapon", "?")] += 1
         elif role == "victim":
+            self.learn_local(e.get("victim"))
             self.deaths += 1
             self.killed_by[e.get("attacker") or e.get("attacker_type", "?")] += 1
 
@@ -88,7 +97,8 @@ def load_games(path):
                 g.add_kill(e)
             elif kind == "titan_kill":
                 g.add_titan_kill(e)
-            elif kind == "titanfall" and e.get("player") == g.local:
+            elif kind == "titanfall" and e.get("local", "self") == "self":  # older logs only had the local player's
+                g.learn_local(e.get("player"))
                 g.titanfalls += 1
     return games
 
