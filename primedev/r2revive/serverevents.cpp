@@ -300,7 +300,8 @@ ADD_SQFUNC(
 	s.seq = 0;
 	s.dropped = 0;
 	s.envelopePrefix = fmt::format(
-		"{{\"v\":1,\"prov\":\"server\",\"match_id\":\"{}\",\"server_id\":{},\"build\":{{\"r2revive\":{},\"northstar\":{},\"game\":{}}},\"ruleset\":{},",
+		"{{\"v\":1,\"prov\":\"server\",\"match_id\":\"{}\",\"server_id\":{},\"build\":{{\"r2revive\":{},\"northstar\":{},\"game\":{}}},"
+		"\"ruleset\":{},",
 		matchId,
 		JsonString(info.serverId),
 		JsonString(version),
