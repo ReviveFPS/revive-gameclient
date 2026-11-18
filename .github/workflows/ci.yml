@@ -1,5 +1,10 @@
 name: CI
-on: [push, pull_request]
+# R2Revive: only main and pull requests (upstream ran on every push to any branch).
+# Windows runner minutes count double on private repos.
+on:
+  push:
+    branches: [main]
+  pull_request:
 
 env:
   BUILD_PROFILE: Release
@@ -95,13 +100,8 @@ jobs:
 
       - name: Build
         run: nix build
-
-      - name: Cache this Build
-        continue-on-error: true
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-        run: |
-          nix run nixpkgs#attic-client -- login northstar https://attic.catornot.net ${{ secrets.ATTIC_CACHE_TOKEN }}
-          nix run nixpkgs#attic-client -- push northstar $(nix build --print-out-paths)
+      # R2Revive: upstream's "Cache this Build" step (push to the Northstar project's attic cache) removed;
+      # our builds must not go to a third-party cache.
 
   format-check-cmake-files:
     runs-on: ubuntu-latest
