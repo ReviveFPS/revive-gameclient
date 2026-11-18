@@ -1,6 +1,7 @@
 # R2Revive tooling
 
-R2Revive is a fork of NorthstarLauncher for playing on official Titanfall 2 servers (`-vanilla`).
+R2Revive is a fork of NorthstarLauncher for playing on official Titanfall 2 servers (`-vanilla`), and the game side of
+Revive's own dedicated servers (see "Server capture" below).
 Everything R2Revive-specific outside `primedev/` lives in this folder, to keep merges from upstream clean.
 
 | Script | What it does |
@@ -12,6 +13,26 @@ Everything R2Revive-specific outside `primedev/` lives in this folder, to keep m
 Typical loop: `build.cmd && install.cmd`, then `launch-diag.cmd`.
 
 The game folder defaults to `C:\Program Files\EA Games\Titanfall2`; set `TF2_DIR` to override.
+
+## Server capture (Revive dedicated servers)
+
+On a Revive dedicated server (`-dedicated`, run by `revive-gameserver`) R2Revive records every match as trusted
+telemetry. Two parts:
+
+- `server-mods\R2Revive.Server\`: a `SERVER && MP` script hooking the server's callbacks (clients connecting and
+  leaving, game states, player, NPC and titan kills, titan dooms, assists) and polling team scores. It builds each event
+  and calls the native functions below. Server mods live in `server-mods\`, not `mods\`, so `install.cmd` and the
+  test-client profile never copy them to a client.
+- `primedev/r2revive/serverevents.cpp`: the natives. `R2R_ServerMatchBegin( rulesetJson )` starts a match (a UUID v7
+  match id) and returns its id; `R2R_ServerEvent( json )` adds the envelope (match id, server id, build, ruleset,
+  `seq`, UTC time) and queues one line for `<profile>\matches\<match id>\events.jsonl`; `R2R_ServerFlush()` waits up
+  to a quarter second for the queue to drain; `R2R_ServerDisconnectReason( uid )` returns the engine's reason for that
+  player's last disconnect (noted by a one-line hook in `server/auth/serverauthentication.cpp`). A background thread
+  does the file writes; the queue holds at most 8 MB, and events dropped when it is full leave a gap in `seq`. The
+  server id and the Northstar and game versions come from `<profile>\rv_server.json`, written by the wrapper.
+
+Capture is off on listen servers and clients: `R2R_ServerMatchBegin` returns an empty id there and nothing is written.
+The event list and fields are the telemetry contract in `revive-platform/packages/contracts/telemetry/`.
 
 ## What gets installed
 

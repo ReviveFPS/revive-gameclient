@@ -123,6 +123,8 @@ add_library(
     "scripts/scriptjson.cpp"
     "scripts/scriptjson.h"
     "scripts/scriptutility.cpp"
+    "r2revive/serverevents.cpp"
+    "r2revive/serverevents.h"
     "r2revive/statslog.cpp"
     "server/auth/bansystem.cpp"
     "server/auth/bansystem.h"

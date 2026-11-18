@@ -13,6 +13,7 @@
 #include "engine/r2engine.h"
 #include "client/r2client.h"
 #include "server/r2server.h"
+#include "r2revive/serverevents.h" // R2Revive
 
 #include <fstream>
 #include <filesystem>
@@ -339,6 +340,7 @@ static void h_CBaseClient__Disconnect(CBaseClient* self, uint32_t unknownButAlwa
 	if (strcmp(pReason, "Connection closing"))
 	{
 		spdlog::info("Player {} disconnected: \"{}\"", self->m_Name, buf);
+		R2R_NoteClientDisconnect(self->m_UID, buf); // R2Revive: the reason for the server's player_disconnected event
 
 		// dcing, write persistent data
 		if (g_pServerAuthentication->m_PlayerAuthenticationData[self].needPersistenceWriteOnLeave)
