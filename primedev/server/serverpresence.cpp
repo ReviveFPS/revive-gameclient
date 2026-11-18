@@ -8,6 +8,7 @@
 ServerPresenceManager* g_pServerPresence;
 
 ConVar* Cvar_hostname;
+static ConVar* Cvar_rv_server_advertised_port = nullptr; // R2Revive
 
 // Convert a hex digit char to integer.
 inline int hctod(char c)
@@ -104,6 +105,8 @@ void ServerPresenceManager::CreateConVars()
 
 	Cvar_ns_report_server_to_masterserver = new ConVar("ns_report_server_to_masterserver", "1", FCVAR_GAMEDLL, "Whether we should report this server to the masterserver");
 	Cvar_ns_report_sp_server_to_masterserver = new ConVar("ns_report_sp_server_to_masterserver", "0", FCVAR_GAMEDLL, "Whether we should report this server to the masterserver, when started in singleplayer");
+	// R2Revive: behind a host that maps ports (container hosting), players connect on a different port than hostport
+	Cvar_rv_server_advertised_port = new ConVar("rv_server_advertised_port", "0", FCVAR_GAMEDLL, "If above 0, the port registered with the master server instead of hostport (the port players connect to behind port mapping)");
 	// clang-format on
 }
 
@@ -174,8 +177,9 @@ void ServerPresenceManager::RunFrame(double flCurrentTime)
 
 void ServerPresenceManager::SetPort(const int iPort)
 {
-	// update port
-	m_ServerPresence.m_iPort = iPort;
+	// update port (R2Revive: rv_server_advertised_port wins when set; it is read at every map load)
+	const int iAdvertisedPort = Cvar_rv_server_advertised_port ? Cvar_rv_server_advertised_port->GetInt() : 0;
+	m_ServerPresence.m_iPort = iAdvertisedPort > 0 ? iAdvertisedPort : iPort;
 }
 
 void ServerPresenceManager::SetName(const std::string sServerNameUnicode)
