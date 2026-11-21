@@ -8,6 +8,9 @@
 #include "shared/exploit_fixes/ns_limits.h"
 #include "squirrel/squirrel.h"
 #include "plugins/pluginmanager.h"
+#include "r2revive/netdiag.h"
+
+#include <chrono>
 
 CHostState* g_pHostState;
 
@@ -146,7 +149,9 @@ static void __fastcall h_CHostState__State_GameShutdown(CHostState* self)
 static void(__fastcall* o_pCHostState__FrameUpdate)(CHostState* self, double flCurrentTime, float flFrameTime) = nullptr;
 static void __fastcall h_CHostState__FrameUpdate(CHostState* self, double flCurrentTime, float flFrameTime)
 {
+	const auto frameStart = std::chrono::steady_clock::now(); // R2Revive: rv_netdiag frame times
 	o_pCHostState__FrameUpdate(self, flCurrentTime, flFrameTime);
+	R2R_NetDiagFrame(std::chrono::duration<double>(std::chrono::steady_clock::now() - frameStart).count());
 
 	if (*g_pServerState == server_state_t::ss_active)
 	{

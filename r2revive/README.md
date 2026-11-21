@@ -34,6 +34,19 @@ telemetry. Two parts:
 Capture is off on listen servers and clients: `R2R_ServerMatchBegin` returns an empty id there and nothing is written.
 The event list and fields are the telemetry contract in `revive-platform/packages/contracts/telemetry/`.
 
+## Network diagnostics (`rv_netdiag 1`)
+
+For finding the cause of ping spikes; off by default and never part of the match telemetry.
+`primedev/r2revive/netdiag.cpp` times every engine frame (called from the host frame hook in
+`engine/hoststate.cpp`, on servers and clients) and, while `rv_netdiag` is 1, writes one JSON line a second
+(`frames`: frames run, gap between frames and frame work time, average and max) plus a `stall` line for every gap over
+50 ms. A dedicated server writes `<profile>
+etdiag\server-*.jsonl`, a client `<profile>\logs
+etdiag-client-*.jsonl`.
+Scripts add lines with `R2R_NetDiag( json )` (`R2R_NetDiagEnabled()` tells whether it is on): the `R2Revive.Server`
+mod adds each player's latency (the scoreboard ping) and the NPC count once a second. `revive-gameserver` turns it on
+for a test match and collects the files (its README, "Network diagnostics").
+
 ## What gets installed
 
 ```
