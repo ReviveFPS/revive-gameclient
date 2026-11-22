@@ -125,6 +125,7 @@ add_library(
     "scripts/scriptutility.cpp"
     "r2revive/netdiag.cpp"
     "r2revive/netdiag.h"
+    "r2revive/replaydiag.cpp"
     "r2revive/serverevents.cpp"
     "r2revive/serverevents.h"
     "r2revive/statslog.cpp"

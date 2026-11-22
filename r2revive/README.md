@@ -40,12 +40,25 @@ For finding the cause of ping spikes; off by default and never part of the match
 `primedev/r2revive/netdiag.cpp` times every engine frame (called from the host frame hook in
 `engine/hoststate.cpp`, on servers and clients) and, while `rv_netdiag` is 1, writes one JSON line a second
 (`frames`: frames run, gap between frames and frame work time, average and max) plus a `stall` line for every gap over
-50 ms. A dedicated server writes `<profile>
-etdiag\server-*.jsonl`, a client `<profile>\logs
-etdiag-client-*.jsonl`.
+50 ms. A dedicated server writes `<profile>\netdiag\server-*.jsonl`, a client `<profile>\logs\netdiag-client-*.jsonl`.
 Scripts add lines with `R2R_NetDiag( json )` (`R2R_NetDiagEnabled()` tells whether it is on): the `R2Revive.Server`
 mod adds each player's latency (the scoreboard ping) and the NPC count once a second. `revive-gameserver` turns it on
 for a test match and collects the files (its README, "Network diagnostics").
+
+## Replay test (`sv_cheats 1` only)
+
+The kill cam replays the last seconds of the match out of the snapshots the server keeps in memory
+(`sv_max_snapshots_multiplayer`). `R2Revive.Server`'s `r2revive_replay_test.nut` replays any stretch of that history
+on demand, with the calls the round-winning kill replay uses on players who are alive: in the game console,
+`rv_replay <seconds back> [watch seconds] [me | part of a player's name | npc]`, `rv_replay_stop`, `rv_replay_info`.
+It finds out how far back replays reach; `revive-gameserver`'s `launch-test-client.cmd replay` starts a local server
+that keeps 12 minutes. Without `sv_cheats` the commands do nothing.
+
+The game's `SetKillReplayDelay` stops at 10 seconds back; `rv_replay` goes further through
+`R2R_SetReplayDelayUncapped( player, seconds )` (`primedev/r2revive/replaydiag.cpp`, `sv_cheats` only), which sets the
+engine's delay directly. The same file adds `rv_replaydiag` (off by default): 1 logs what the replay history holds to
+`<profile>\netdiag\replaydiag-*.jsonl` once a second, 2 also writes every snapshot's changes to `replaydiag-*.bin` to
+measure replay file sizes. Background and results: `docs/research/replay-engine-findings.md` in the workspace repo.
 
 ## What gets installed
 
