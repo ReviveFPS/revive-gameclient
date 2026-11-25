@@ -123,6 +123,8 @@ add_library(
     "scripts/scriptjson.cpp"
     "scripts/scriptjson.h"
     "scripts/scriptutility.cpp"
+    "r2revive/launchcode.cpp"
+    "r2revive/launchcode.h"
     "r2revive/netdiag.cpp"
     "r2revive/netdiag.h"
     "r2revive/replaydiag.cpp"

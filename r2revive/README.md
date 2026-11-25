@@ -34,6 +34,15 @@ telemetry. Two parts:
 Capture is off on listen servers and clients: `R2R_ServerMatchBegin` returns an empty id there and nothing is written.
 The event list and fields are the telemetry contract in `revive-platform/packages/contracts/telemetry/`.
 
+## Revive launch code (client)
+
+The Revive launcher asks revive-api for a one-time launch code before each game start and passes it in the
+`RV_LINK_CODE` environment variable (not on the command line, which `logging.cpp` writes to the log).
+`primedev/r2revive/launchcode.cpp` reads it once, removes it from the environment and never logs it (only "present" or
+"none"); `masterserver/masterserver.cpp` adds it as `&link=` to the EA login request (`/client/origin_auth`).
+revive-gateway then links the EA account to the player's Revive account. A game started without the launcher sends no
+code, and the gateway refuses it once Revive accounts are required.
+
 ## Network diagnostics (`rv_netdiag 1`)
 
 For finding the cause of ping spikes; off by default and never part of the match telemetry.

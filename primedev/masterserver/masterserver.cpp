@@ -11,6 +11,7 @@
 #include "util/version.h"
 #include "server/auth/bansystem.h"
 #include "dedicated/dedicated.h"
+#include "r2revive/launchcode.h"
 
 #include "rapidjson/document.h"
 #include "rapidjson/stringbuffer.h"
@@ -110,10 +111,16 @@ void MasterServerManager::AuthenticateOriginWithMasterServer(const char* uid, co
 			CURL* curl = curl_easy_init();
 			SetCommonHttpClientOptions(curl);
 			std::string readBuffer;
+			// R2Revive: the Revive launch code links this EA login to the player's Revive account (r2revive/launchcode.h).
+			// It only holds URL-safe characters; revive-gateway redacts it from its access log.
+			const std::string& launchCode = R2R_LaunchCode();
+			const std::string linkParam = launchCode.empty() ? "" : "&link=" + launchCode;
 			curl_easy_setopt(
 				curl,
 				CURLOPT_URL,
-				fmt::format("{}/client/origin_auth?id={}&token={}", Cvar_ns_masterserver_hostname->GetString(), uidStr, tokenStr).c_str());
+				fmt::format(
+					"{}/client/origin_auth?id={}&token={}{}", Cvar_ns_masterserver_hostname->GetString(), uidStr, tokenStr, linkParam)
+					.c_str());
 			curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "GET");
 			curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, CurlWriteToStringBufferCallback);
 			curl_easy_setopt(curl, CURLOPT_WRITEDATA, &readBuffer);
