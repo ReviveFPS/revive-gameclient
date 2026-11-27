@@ -1,0 +1,142 @@
+resource/ui/menus/revive_invite_friends.menu
+{
+	// R2Revive: the stock friends picker (resource/ui/menus/invite_friends.menu, which the shipped game never opens)
+	// with a search box and a status line to the right of the grid. The grid panel is the stock one.
+	menu
+	{
+		ControlName				Frame
+		xpos					0
+		ypos					0
+		zpos					3
+		wide					f0
+		tall					f0
+		autoResize				0
+		pinCorner				0
+		visible					1
+		enabled					1
+		PaintBackgroundType		0
+		infocus_bgcolor_override	"0 0 0 0"
+		outoffocus_bgcolor_override	"0 0 0 0"
+
+        Vignette
+        {
+            ControlName             ImagePanel
+            InheritProperties       MenuVignette
+        }
+
+        RuiMenuTitle
+        {
+            ControlName				RuiPanel
+			xpos					107
+			ypos					75
+            wide					1600
+            tall					65
+            visible 				1
+            rui						"ui/invite_to_network_label.rpak"
+        }
+
+		ImgTopBar
+		{
+			ControlName				ImagePanel
+			InheritProperties		MenuTopBar
+		}
+
+		MatchmakingStatus
+		{
+			ControlName				CNestedPanel
+			xpos					0
+			ypos					0
+			wide					f0
+			tall					f0
+			visible					1
+			controlSettingsFile		"resource/ui/menus/panels/matchmaking_status.res"
+		}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+		GridPanel
+		{
+			ControlName				CNestedPanel
+			xpos					96
+            ypos                    160
+			wide					934
+			tall					796
+			visible					1
+			tabPosition				1
+			controlSettingsFile		"resource/ui/menus/panels/invite_friends_selection_grid.res"
+		}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+		SearchPanel
+		{
+			ControlName				RuiPanel
+			xpos					1090
+			ypos					168
+			wide					660
+			tall					112
+			zpos					1
+			visible					1
+			rui						"ui/control_options_description.rpak"
+		}
+
+		SearchLabel
+		{
+			ControlName				Label
+			xpos					1110
+			ypos					182
+			wide					620
+			tall					30
+			zpos					2
+			visible					1
+			labelText				"Search friends"
+			font					Default_28
+			allcaps					1
+			fgcolor_override		"255 255 255 255"
+		}
+
+		SearchBox
+		{
+			ControlName				TextEntry
+			xpos					1110
+			ypos					222
+			wide					620
+			tall					40
+			zpos					100 // as in Northstar's server browser: works around input trouble
+			visible					1
+			enabled					1
+			textHidden				0
+			editable				1
+			maxchars				32
+			NumericInputOnly		0
+			font					Default_28
+			allowRightClickMenu		0
+			allowSpecialCharacters	0
+			unicode					1
+		}
+
+		StatusLabel
+		{
+			ControlName				Label
+			xpos					1110
+			ypos					300
+			wide					620
+			tall					240
+			zpos					2
+			visible					1
+			labelText				""
+			font					Default_27
+			wrap					1
+			textAlignment			north-west
+			fgcolor_override		"205 205 205 255"
+		}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+		FooterButtons
+		{
+			ControlName				CNestedPanel
+			InheritProperties       FooterButtons
+		}
+	}
+}

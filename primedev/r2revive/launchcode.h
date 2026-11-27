@@ -8,3 +8,7 @@
 // account to the player's Revive account. Read once, then removed from the environment; never logged.
 // Empty when the game was not started by the Revive launcher.
 const std::string& R2R_LaunchCode();
+
+// R2Revive: the Revive client release this build belongs to (r2revive/client-version.txt, e.g. "0.2.0"), sent with the
+// EA login (`client`) so revive-gateway can turn away clients older than its minimum.
+const char* R2R_ClientVersion();

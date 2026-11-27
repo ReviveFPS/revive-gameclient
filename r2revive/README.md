@@ -43,6 +43,11 @@ The Revive launcher asks revive-api for a one-time launch code before each game 
 revive-gateway then links the EA account to the player's Revive account. A game started without the launcher sends no
 code, and the gateway refuses it once Revive accounts are required.
 
+The same request carries the Revive client release, `&client=<version>`: `r2revive/client-version.txt`, built into the
+DLL (`primedev/Northstar.cmake` generates `r2r_client_version.h` and puts a copy of the version next to the DLL, which
+the launcher's stage-client checks). revive-gateway refuses clients older than `ATLAS_REVIVE_MIN_CLIENT_VERSION`.
+Raise the version for every client release; the Revive launcher's `pnpm release-client` publishes it.
+
 ## Network diagnostics (`rv_netdiag 1`)
 
 For finding the cause of ping spikes; off by default and never part of the match telemetry.
@@ -53,6 +58,32 @@ For finding the cause of ping spikes; off by default and never part of the match
 Scripts add lines with `R2R_NetDiag( json )` (`R2R_NetDiagEnabled()` tells whether it is on): the `R2Revive.Server`
 mod adds each player's latency (the scoreboard ping) and the NPC count once a second. `revive-gameserver` turns it on
 for a test match and collects the files (its README, "Network diagnostics").
+
+## Revive launcher link and R2Revive.Client (client)
+
+The Revive launcher opens a named pipe for each game start and passes its name and a key in `RV_PIPE` and
+`RV_PIPE_KEY` (environment, like `RV_LINK_CODE`). `primedev/r2revive/gamelink.cpp` reads both once, removes them from
+the environment and never logs them, connects (again every 2 seconds while the launcher is away) and sends the key
+first. The launcher then sends the friends and party state its Party page shows, and runs the actions the game asks
+for (invite, accept, decline, leave, chat) through revive-api, so the game never holds the Revive session. Scripts
+use `R2R_LinkConnected()`, `R2R_LinkSocialVersion()`, `R2R_LinkSocial()` (JSON), `R2R_LinkAction( json )` (returns an
+id) and `R2R_LinkNextResult()`; the protocol is described in revive-platform `apps/launcher/src/main/gamelink.ts`.
+
+`mods\R2Revive.Client\` holds Revive's menus. For now it sits on top of Northstar.Client (load priority 1, so its
+files win): it replaces Northstar's `ui/menu_lobby.nut` (the pinned Northstar 1.31.14 copy, with lines marked
+`// R2Revive`) so that Invite Friends shows in Revive mode and opens `ReviveInviteFriendsMenu`: the game's own friends
+picker that Respawn built for Networks and never shipped, fed from the Revive friends list, with a search box that
+filters as you type. `ui/revive_link.nut` has the script helpers (`ReviveLink_Social`, `ReviveLink_Do`, safe JSON
+reads). In 2F it takes Northstar.Client's place.
+
+## Party diagnostics (console commands, client)
+
+For the Phase 2F party work: `primedev/r2revive/partydiag.cpp` reads and writes the engine's party structure, which
+every stock party function in client.dll reads. Nothing runs unless a command is typed. `rv_party_dump` prints it and
+the four party host convars; `rv_party_fake [leader|member] [2-6] [nomode]` writes a made-up party with you in it
+and switches the lobby panel to party mode; `rv_party_clear` empties it; `rv_party_mode party|chatroom` only switches
+the panel; `rv_partydiag_chat 1` logs what reaches the engine's party chat send, `2` also drops it. Offsets are for
+the current game build. Background: `docs/research/stock-party-findings.md` in the workspace repo.
 
 ## Replay test (`sv_cheats 1` only)
 

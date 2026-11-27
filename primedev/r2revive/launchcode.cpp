@@ -1,4 +1,5 @@
 #include "r2revive/launchcode.h"
+#include "r2r_client_version.h" // generated from r2revive/client-version.txt (primedev/Northstar.cmake)
 
 #include <windows.h>
 
@@ -46,4 +47,15 @@ const std::string& R2R_LaunchCode()
 	// The first call reads it (the login happens once per game start; a retry reuses the same code).
 	static const std::string code = ReadLaunchCode();
 	return code;
+}
+
+const char* R2R_ClientVersion()
+{
+	static const bool logged = []
+	{
+		spdlog::info("Revive client {}", R2R_CLIENT_VERSION);
+		return true;
+	}();
+	NOTE_UNUSED(logged);
+	return R2R_CLIENT_VERSION;
 }

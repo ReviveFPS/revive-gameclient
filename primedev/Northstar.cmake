@@ -123,10 +123,12 @@ add_library(
     "scripts/scriptjson.cpp"
     "scripts/scriptjson.h"
     "scripts/scriptutility.cpp"
+    "r2revive/gamelink.cpp"
     "r2revive/launchcode.cpp"
     "r2revive/launchcode.h"
     "r2revive/netdiag.cpp"
     "r2revive/netdiag.h"
+    "r2revive/partydiag.cpp"
     "r2revive/replaydiag.cpp"
     "r2revive/serverevents.cpp"
     "r2revive/serverevents.h"
@@ -237,6 +239,29 @@ target_compile_definitions(
     PRIVATE UNICODE
             _UNICODE
             CURL_STATICLIB
+    )
+
+# R2Revive: the Revive client release (r2revive/client-version.txt). The game sends it at login (launchcode.cpp), and
+# a copy next to the DLL lets the launcher's stage-client check that the build matches the version file.
+set(R2R_CLIENT_VERSION_FILE "${CMAKE_SOURCE_DIR}/r2revive/client-version.txt")
+set_property(
+    DIRECTORY
+    APPEND
+    PROPERTY CMAKE_CONFIGURE_DEPENDS "${R2R_CLIENT_VERSION_FILE}"
+    )
+file(READ "${R2R_CLIENT_VERSION_FILE}" R2R_CLIENT_VERSION)
+string(STRIP "${R2R_CLIENT_VERSION}" R2R_CLIENT_VERSION)
+if(NOT R2R_CLIENT_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+    message(FATAL_ERROR "r2revive/client-version.txt must hold a version like 0.2.0, not '${R2R_CLIENT_VERSION}'")
+endif()
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/r2revive/client_version.h.in" "${CMAKE_BINARY_DIR}/r2revive/r2r_client_version.h" @ONLY)
+file(WRITE "${CMAKE_BINARY_DIR}/r2revive/client-version.txt.tmp" "${R2R_CLIENT_VERSION}\n")
+configure_file("${CMAKE_BINARY_DIR}/r2revive/client-version.txt.tmp" "${CMAKE_BINARY_DIR}/r2revive/client-version.txt" COPYONLY)
+target_include_directories(NorthstarDLL PRIVATE "${CMAKE_BINARY_DIR}/r2revive")
+add_custom_command(
+    TARGET NorthstarDLL
+    POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_BINARY_DIR}/r2revive/client-version.txt" "${NS_BINARY_DIR}/client-version.txt"
     )
 
 set_target_properties(

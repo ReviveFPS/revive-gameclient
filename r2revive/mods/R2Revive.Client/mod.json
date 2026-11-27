@@ -1,0 +1,20 @@
+{
+	"Name": "R2Revive.Client",
+	"Description": "Revive's menus: Invite Friends with Revive friends through the Revive launcher. For now on top of Northstar.Client (it replaces Northstar's menu_lobby.nut); it takes Northstar.Client's place later in Phase 2F.",
+	"Version": "0.1.0",
+	"LoadPriority": 1,
+	"RequiredOnClient": false,
+	"Scripts": [
+		{
+			"Path": "ui/revive_link.nut",
+			"RunOn": "UI"
+		},
+		{
+			"Path": "ui/menu_revive_invite_friends.nut",
+			"RunOn": "UI",
+			"UICallback": {
+				"Before": "AddReviveInviteFriendsMenu"
+			}
+		}
+	]
+}
