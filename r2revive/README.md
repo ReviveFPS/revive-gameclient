@@ -79,6 +79,7 @@ files win). It replaces these Northstar 1.31.14 files with copies whose changes 
 | `ui/menu_main.nut` | no "+ NORTHSTAR" under the title |
 | `ui/menu_ingame.nut` | no Mod Settings button in the pause menus |
 | `ui/menu_ns_setversionlabel.nut` | the title's version label reads "Revive <client version>" in the launcher's orange |
+| `ui/menu_ns_modmenu.nut` | no mod list and no "Mods" footer button on the title screen (`ReloadMods` kept for the server browser) |
 | `resource/ui/menus/video.menu` (stock file) | the FOV slider goes to 120 (`cl_fovScale` 1.6875) instead of 110 |
 
 `ReviveInviteFriendsMenu` is the game's own friends picker that Respawn built for Networks and never shipped, fed
