@@ -76,7 +76,7 @@ files win). It replaces these Northstar 1.31.14 files with copies whose changes 
 | --- | --- |
 | `ui/menu_lobby.nut` | Invite Friends shows in Revive mode and opens `ReviveInviteFriendsMenu`; no Mod Settings button |
 | `ui/panel_mainmenu.nut` | "Multiplayer on Revive"; no Mod Settings button |
-| `ui/menu_main.nut` | no "+ NORTHSTAR" under the title |
+| `ui/menu_main.nut` | no "+ NORTHSTAR" under the title; the EA token prompt in Revive's words, without Northstar's picture, asked at every start until the answer is Yes (Northstar's Mods menu, where a No could be changed, is gone) |
 | `ui/menu_ingame.nut` | no Mod Settings button in the pause menus |
 | `ui/menu_ns_setversionlabel.nut` | the title's version label reads "Revive <client version>" in the launcher's orange |
 | `ui/menu_ns_modmenu.nut` | no mod list and no "Mods" footer button on the title screen (`ReloadMods` kept for the server browser) |

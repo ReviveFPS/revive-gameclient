@@ -12,8 +12,10 @@ global function LaunchSPTrialMission
 global function GetUserSignInState
 global function NorthstarMasterServerAuthDialog
 
-// R2Revive: Northstar.Client's menu_main.nut (Northstar 1.31.14) with one change, marked "R2Revive" in
-// UpdateTrialLabel: no "+ NORTHSTAR" under the title.
+// R2Revive: Northstar.Client's menu_main.nut (Northstar 1.31.14) with these changes, marked "R2Revive":
+// UpdateTrialLabel: no "+ NORTHSTAR" under the title. The token prompt (NorthstarMasterServerAuthDialog) speaks of
+// Revive, has no picture (Northstar showed its namesake titan) and comes back at every start until the answer is
+// Yes: Northstar let players change a No in its Mods menu, which Revive does not have.
 
 struct
 {
@@ -102,7 +104,8 @@ void function OnMainMenu_Open()
 	}
 
 	// do agree to ns remote auth dialog
-	if ( !GetConVarBool( "ns_has_agreed_to_send_token" ) )
+	// R2Revive: asked until the answer is Yes (Northstar asked only while undecided: 2, "No", counted as decided)
+	if ( GetConVarInt( "ns_has_agreed_to_send_token" ) != NS_AGREED_TO_SEND_TOKEN )
 		NorthstarMasterServerAuthDialog()
 
 	#if PC_PROG
@@ -139,13 +142,15 @@ void function OnMainMenu_Open()
 	}
 }
 
+// R2Revive: Revive's wording and no picture, here and in the restart notes below.
 void function NorthstarMasterServerAuthDialog()
 {
-	// todo: this should be in localisation
 	DialogData dialogData
-	dialogData.header = "#DIALOG_TITLE_INSTALLED_NORTHSTAR"
-	dialogData.image = $"rui/menu/fd_menu/upgrade_northstar_chassis"
-	dialogData.message = "#AUTHENTICATION_AGREEMENT_DIALOG_TEXT"
+	dialogData.header = "Sign in to Revive"
+	dialogData.message = ( "Revive checks that you own Titanfall 2 by sending your EA sign-in token to the Revive server " +
+		"each time the game starts. It is used only for that check and is never stored.\n\n" +
+		"Press Yes to play on Revive servers. If you press No, you cannot play on Revive servers, and Revive asks " +
+		"again the next time you start the game." )
 	AddDialogButton( dialogData, "#YES", NorthstarMasterServerAuthDialogAgree )
 	AddDialogButton( dialogData, "#NO", NorthstarMasterServerAuthDialogDisagree )
 	OpenDialog( dialogData )
@@ -156,12 +161,12 @@ void function NorthstarMasterServerAuthDialogAgree()
 	int oldValue = GetConVarInt( "ns_has_agreed_to_send_token" )
 	SetConVarInt( "ns_has_agreed_to_send_token", NS_AGREED_TO_SEND_TOKEN )
 
+	// After an earlier No, the sign-in this start was already skipped.
 	if ( oldValue != 0 && oldValue != NS_AGREED_TO_SEND_TOKEN )
 	{
 		DialogData dialogData
-		dialogData.header = "#DIALOG_TITLE_INSTALLED_NORTHSTAR"
-		dialogData.image = $"rui/menu/fd_menu/upgrade_northstar_chassis"
-		dialogData.message = "#AUTHENTICATION_AGREEMENT_RESTART"
+		dialogData.header = "Sign in to Revive"
+		dialogData.message = "Restart Titanfall 2 to sign in to Revive."
 		AddDialogButton( dialogData, "#OK" )
 		OpenDialog( dialogData )
 	}
@@ -175,9 +180,8 @@ void function NorthstarMasterServerAuthDialogDisagree()
 	if ( oldValue != 0 && oldValue != NS_DISAGREED_TO_SEND_TOKEN )
 	{
 		DialogData dialogData
-		dialogData.header = "#DIALOG_TITLE_INSTALLED_NORTHSTAR"
-		dialogData.image = $"rui/menu/fd_menu/upgrade_northstar_chassis"
-		dialogData.message = "#AUTHENTICATION_AGREEMENT_RESTART"
+		dialogData.header = "Sign in to Revive"
+		dialogData.message = "Restart Titanfall 2 for this choice to take effect."
 		AddDialogButton( dialogData, "#OK" )
 		OpenDialog( dialogData )
 	}
