@@ -1,5 +1,6 @@
 #include "r2revive/launchcode.h"
 #include "r2r_client_version.h" // generated from r2revive/client-version.txt (primedev/Northstar.cmake)
+#include "squirrel/squirrel.h"
 
 #include <windows.h>
 
@@ -58,4 +59,16 @@ const char* R2R_ClientVersion()
 	}();
 	NOTE_UNUSED(logged);
 	return R2R_CLIENT_VERSION;
+}
+
+// string function R2R_GetClientVersion()
+ADD_SQFUNC(
+	"string",
+	R2R_GetClientVersion,
+	"",
+	"The Revive client release this build belongs to (r2revive/client-version.txt), e.g. \"0.2.0\"",
+	ScriptContext::UI | ScriptContext::CLIENT)
+{
+	g_pSquirrel[context]->pushstring(sqvm, R2R_ClientVersion());
+	return SQRESULT_NOTNULL;
 }

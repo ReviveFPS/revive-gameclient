@@ -101,7 +101,8 @@ bool function ReviveJson_Bool( table t, string key )
 
 int function ReviveJson_Int( table t, string key, int fallback )
 {
-	if ( !( key in t ) || type( t[ key ] ) != "integer" )
+	// Respawn's type() says "int" (stock Squirrel says "integer").
+	if ( !( key in t ) || ( type( t[ key ] ) != "int" && type( t[ key ] ) != "integer" ) )
 		return fallback
 	return expect int( t[ key ] )
 }

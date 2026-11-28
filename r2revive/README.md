@@ -70,11 +70,24 @@ use `R2R_LinkConnected()`, `R2R_LinkSocialVersion()`, `R2R_LinkSocial()` (JSON),
 id) and `R2R_LinkNextResult()`; the protocol is described in revive-platform `apps/launcher/src/main/gamelink.ts`.
 
 `mods\R2Revive.Client\` holds Revive's menus. For now it sits on top of Northstar.Client (load priority 1, so its
-files win): it replaces Northstar's `ui/menu_lobby.nut` (the pinned Northstar 1.31.14 copy, with lines marked
-`// R2Revive`) so that Invite Friends shows in Revive mode and opens `ReviveInviteFriendsMenu`: the game's own friends
-picker that Respawn built for Networks and never shipped, fed from the Revive friends list, with a search box that
-filters as you type. `ui/revive_link.nut` has the script helpers (`ReviveLink_Social`, `ReviveLink_Do`, safe JSON
-reads). In 2F it takes Northstar.Client's place.
+files win). It replaces these Northstar 1.31.14 files with copies whose changes are marked `// R2Revive`:
+
+| File | Change |
+| --- | --- |
+| `ui/menu_lobby.nut` | Invite Friends shows in Revive mode and opens `ReviveInviteFriendsMenu`; no Mod Settings button |
+| `ui/panel_mainmenu.nut` | "Multiplayer on Revive"; no Mod Settings button |
+| `ui/menu_main.nut` | no "+ NORTHSTAR" under the title |
+| `ui/menu_ingame.nut` | no Mod Settings button in the pause menus |
+| `ui/menu_ns_setversionlabel.nut` | the title's version label reads "Revive <client version>" in the launcher's orange |
+| `resource/ui/menus/video.menu` (stock file) | the FOV slider goes to 120 (`cl_fovScale` 1.6875) instead of 110 |
+
+`ReviveInviteFriendsMenu` is the game's own friends picker that Respawn built for Networks and never shipped, fed
+from the Revive friends list, with a search box that filters as you type. `ui/revive_link.nut` has the script helpers
+(`ReviveLink_Social`, `ReviveLink_Do`, safe JSON reads). In 2F it takes Northstar.Client's place.
+
+The FOV setting goes to 120 in both modes: `mods\R2Revive.EA\` (EA mode's mod, stock menus otherwise) carries the same
+`video.menu`, and `primedev/r2revive/fovrange.cpp` raises the limit on a typed number from 110 to 120 in client.dll.
+The game itself allows `cl_fovScale` up to 1.7. Stim adds 15 degrees on top of the setting, so it still shows at 120.
 
 ## Party diagnostics (console commands, client)
 
