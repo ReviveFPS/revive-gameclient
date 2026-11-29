@@ -1,7 +1,16 @@
 {
 	"Name": "R2Revive.EA",
-	"Description": "EA mode (-vanilla, the R2ReviveEA profile): the stock main menu with its Multiplayer button labelled Multiplayer on EA, and the FOV setting up to 120 (video.menu, same file as R2Revive.Client's). Switching modes happens in the Revive launcher. Only in the EA profile, never next to R2Revive.Client (both replace ui/panel_mainmenu.nut).",
+	"Description": "EA mode (-vanilla, the R2ReviveEA profile): the stock main menu with its Multiplayer button labelled Multiplayer on EA, the FOV setting up to 120 and a Max FPS setting (video.menu and ui/menu_revive_max_fps.nut, same files as R2Revive.Client's). Switching modes happens in the Revive launcher. Only in the EA profile, never next to R2Revive.Client (both replace ui/panel_mainmenu.nut).",
 	"Version": "0.1.0",
 	"LoadPriority": 1,
-	"RequiredOnClient": false
+	"RequiredOnClient": false,
+	"Scripts": [
+		{
+			"Path": "ui/menu_revive_max_fps.nut",
+			"RunOn": "UI",
+			"UICallback": {
+				"After": "InitReviveMaxFps"
+			}
+		}
+	]
 }

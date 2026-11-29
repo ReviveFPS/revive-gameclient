@@ -124,6 +124,7 @@ add_library(
     "scripts/scriptjson.h"
     "scripts/scriptutility.cpp"
     "r2revive/fovrange.cpp"
+    "r2revive/fpscap.cpp"
     "r2revive/gamelink.cpp"
     "r2revive/launchcode.cpp"
     "r2revive/launchcode.h"

@@ -293,20 +293,48 @@ resource/ui/menus/video.menu
 			pin_to_sibling_corner	BOTTOM_LEFT
 			xpos					-22
 			navUp					SwchSprintCameraSmoothing
-			navDown					SldAdaptiveRes
+			navDown					SwchMaxFps // R2Revive: was SldAdaptiveRes
 			// list is populated by code
+		}
+		// R2Revive: Max FPS, bound to fps_max and applied at once (not part of Apply). primedev/r2revive/fpscap.cpp lifts
+		// the engine's 144 cap and keeps fps_max in profile.cfg; ui/menu_revive_max_fps.nut sets the label and the
+		// description. Values: -1 follows the monitor's refresh rate (the default), 0 is no limit. The left column now
+		// has as many rows as the right one. Same file in R2Revive.Client and R2Revive.EA.
+		SwchMaxFps
+		{
+			ControlName				RuiButton
+			InheritProperties		SwitchButton
+			style					DialogListButton
+			pin_to_sibling			SwchVSync
+			pin_corner_to_sibling	TOP_LEFT
+			pin_to_sibling_corner	BOTTOM_LEFT
+			navUp					SwchVSync
+			navDown					SldAdaptiveRes
+			ConVar					"fps_max"
+			list
+			{
+				"Auto"				-1
+				"60"				60
+				"120"				120
+				"144"				144
+				"165"				165
+				"240"				240
+				"360"				360
+				"480"				480
+				"Unlimited"			0
+			}
 		}
 		SldAdaptiveRes
 		{
 			ControlName				SliderControl
 			InheritProperties		SliderControl
 			classname				"AdvancedVideoButtonClass"
-			pin_to_sibling			SwchVSync
+			pin_to_sibling			SwchMaxFps // R2Revive: was SwchVSync
 			pin_corner_to_sibling	TOP_LEFT
 			pin_to_sibling_corner	BOTTOM_LEFT
 			minValue				0
 			stepSize				1
-			navUp					SwchVSync
+			navUp					SwchMaxFps // R2Revive: was SwchVSync
 			navDown					SwchAdaptiveSupersample
 			BtnDropButton
 			{

@@ -90,6 +90,13 @@ The FOV setting goes to 120 in both modes: `mods\R2Revive.EA\` (EA mode's mod, s
 `video.menu`, and `primedev/r2revive/fovrange.cpp` raises the limit on a typed number from 110 to 120 in client.dll.
 The game itself allows `cl_fovScale` up to 1.7. Stim adds 15 degrees on top of the setting, so it still shows at 120.
 
+Video settings also get a **Max FPS** row in both modes (under V-Sync): Auto (`fps_max -1`, the monitor's refresh rate),
+60 to 480, or Unlimited (`fps_max 0`). It is bound to `fps_max` in the same `video.menu` and applies at once;
+`ui/menu_revive_max_fps.nut` (in both mods) gives it its label and description. The stock engine clamps every frame-rate
+target to 144, so `primedev/r2revive/fpscap.cpp` raises that clamp to 1000 (client only) and adds the profile archive
+flag to `fps_max`, so the choice is saved in `profile.cfg`. Playing the game without R2Revive drops the line from
+`profile.cfg` again (the stock `fps_max` is not saved), and R2Revive is back on Auto next time.
+
 ## Party diagnostics (console commands, client)
 
 For the Phase 2F party work: `primedev/r2revive/partydiag.cpp` reads and writes the engine's party structure, which
