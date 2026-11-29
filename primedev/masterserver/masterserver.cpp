@@ -115,8 +115,7 @@ void MasterServerManager::AuthenticateOriginWithMasterServer(const char* uid, co
 			// It only holds URL-safe characters; revive-gateway redacts it from its access log.
 			const std::string& launchCode = R2R_LaunchCode();
 			// R2Revive: the Revive client release, for revive-gateway's minimum version (digits and dots only).
-			const std::string linkParam =
-				(launchCode.empty() ? "" : "&link=" + launchCode) + "&client=" + R2R_ClientVersion();
+			const std::string linkParam = (launchCode.empty() ? "" : "&link=" + launchCode) + "&client=" + R2R_ClientVersion();
 			curl_easy_setopt(
 				curl,
 				CURLOPT_URL,

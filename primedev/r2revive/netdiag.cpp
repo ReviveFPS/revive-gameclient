@@ -147,7 +147,13 @@ void R2R_NetDiagFrame(double workSeconds)
 	if (gap > STALL_SECONDS)
 	{
 		s.stalls++;
-		WriteLine(s, fmt::format("{{\"ts\":{},\"type\":\"stall\",\"gap_ms\":{:.1f},\"work_ms\":{:.1f}}}", NowUnixMillis(), gap * 1000.0, workSeconds * 1000.0));
+		WriteLine(
+			s,
+			fmt::format(
+				"{{\"ts\":{},\"type\":\"stall\",\"gap_ms\":{:.1f},\"work_ms\":{:.1f}}}",
+				NowUnixMillis(),
+				gap * 1000.0,
+				workSeconds * 1000.0));
 	}
 
 	if (now - s.windowStart >= std::chrono::seconds(1))
@@ -155,7 +161,8 @@ void R2R_NetDiagFrame(double workSeconds)
 		WriteLine(
 			s,
 			fmt::format(
-				"{{\"ts\":{},\"type\":\"frames\",\"frames\":{},\"gap_avg_ms\":{:.2f},\"gap_max_ms\":{:.1f},\"work_avg_ms\":{:.2f},\"work_max_ms\":{:.1f},"
+				"{{\"ts\":{},\"type\":\"frames\",\"frames\":{},\"gap_avg_ms\":{:.2f},\"gap_max_ms\":{:.1f},\"work_avg_ms\":{:.2f},\"work_"
+				"max_ms\":{:.1f},"
 				"\"stalls\":{}}}",
 				NowUnixMillis(),
 				s.frames,
@@ -171,12 +178,7 @@ void R2R_NetDiagFrame(double workSeconds)
 }
 
 // bool function R2R_NetDiagEnabled()
-ADD_SQFUNC(
-	"bool",
-	R2R_NetDiagEnabled,
-	"",
-	"Whether network diagnostics (rv_netdiag) are on",
-	ScriptContext::SERVER | ScriptContext::CLIENT)
+ADD_SQFUNC("bool", R2R_NetDiagEnabled, "", "Whether network diagnostics (rv_netdiag) are on", ScriptContext::SERVER | ScriptContext::CLIENT)
 {
 	g_pSquirrel[context]->pushbool(sqvm, Enabled());
 	return SQRESULT_NOTNULL;
@@ -187,7 +189,8 @@ ADD_SQFUNC(
 	"void",
 	R2R_NetDiag,
 	"string json",
-	"Appends a one-line JSON object (with a \"type\") to the network diagnostics file, stamped with \"ts\"; does nothing while rv_netdiag is off",
+	"Appends a one-line JSON object (with a \"type\") to the network diagnostics file, stamped with \"ts\"; does nothing while rv_netdiag "
+	"is off",
 	ScriptContext::SERVER | ScriptContext::CLIENT)
 {
 	if (!Enabled())

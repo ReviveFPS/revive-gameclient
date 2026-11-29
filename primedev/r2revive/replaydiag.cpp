@@ -34,23 +34,23 @@ namespace
 
 	// --- engine.dll addresses -----------------------------------------------------------------------------------------
 
-	constexpr uintptr_t RVA_SET_REPLAY_DELAY = 0x11cc50;   // void (this, int edictIndex, float seconds, bool spectator, bool flag)
-	constexpr uintptr_t RVA_ENGINE_SERVER = 0x7c7270;      // VEngineServer022 object (unused by the setter)
-	constexpr uintptr_t RVA_CLIENT_ARRAY = 0x12a53f90;     // CClient[], CLIENT_STRIDE bytes each
-	constexpr uintptr_t RVA_SEND_SNAPSHOTS = 0x118680;     // void (int clientCount, CClient** clients, SlotEntry* slot)
+	constexpr uintptr_t RVA_SET_REPLAY_DELAY = 0x11cc50; // void (this, int edictIndex, float seconds, bool spectator, bool flag)
+	constexpr uintptr_t RVA_ENGINE_SERVER = 0x7c7270; // VEngineServer022 object (unused by the setter)
+	constexpr uintptr_t RVA_CLIENT_ARRAY = 0x12a53f90; // CClient[], CLIENT_STRIDE bytes each
+	constexpr uintptr_t RVA_SEND_SNAPSHOTS = 0x118680; // void (int clientCount, CClient** clients, SlotEntry* slot)
 	constexpr uintptr_t CLIENT_STRIDE = 0x2d728;
-	constexpr uintptr_t CLIENT_REPLAY_DELAY = 0x270;       // float
-	constexpr uintptr_t CLIENT_REPLAY_SPECTATOR = 0x274;   // bool
-	constexpr uintptr_t CLIENT_REPLAY_FLAG = 0x280;        // bool, set from SetKillReplayDelay's replay type
+	constexpr uintptr_t CLIENT_REPLAY_DELAY = 0x270; // float
+	constexpr uintptr_t CLIENT_REPLAY_SPECTATOR = 0x274; // bool
+	constexpr uintptr_t CLIENT_REPLAY_FLAG = 0x280; // bool, set from SetKillReplayDelay's replay type
 
 	// --- history slot layout ------------------------------------------------------------------------------------------
 
 	struct SlotEntry
 	{
-		int32_t propLimit;  // sv_max_props_multiplayer
+		int32_t propLimit; // sv_max_props_multiplayer
 		int32_t dwordLimit; // sv_max_prop_data_dwords_multiplayer
-		uint8_t* header;    // 0xd180 bytes
-		uint8_t* entIndex;  // per entity uint32: property count (11 bits) | first property << 11; property buffer pointer at +0x8000
+		uint8_t* header; // 0xd180 bytes
+		uint8_t* entIndex; // per entity uint32: property count (11 bits) | first property << 11; property buffer pointer at +0x8000
 		uint8_t* dataIndex; // per entity uint32: first data word; data buffer pointer at +0x4000
 	};
 
@@ -66,8 +66,8 @@ namespace
 
 	struct Prop
 	{
-		uint16_t id;  // low 15 bits
-		uint8_t len;  // data words
+		uint16_t id; // low 15 bits
+		uint8_t len; // data words
 		uint8_t pad;
 		uint32_t tick; // tick it last changed
 	};
