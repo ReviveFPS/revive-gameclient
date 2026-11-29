@@ -64,6 +64,7 @@ struct
 	var findGameButton
 	var inviteRoomButton
 	var inviteFriendsButton
+	bool leavePartyFooterShown // R2Revive
 	var inviteFriendsToNetworkButton
 	var toggleMenuModeButton
 
@@ -175,6 +176,12 @@ void function InitLobbyMenu()
 
 	AddMenuFooterOption( menu, BUTTON_A, "#A_BUTTON_SELECT", "", null, ChatroomIsVisibleAndNotFocused )
 	AddMenuFooterOption( menu, BUTTON_B, "#B_BUTTON_BACK", "#BACK" )
+	#if !VANILLA
+		// R2Revive: a Revive party outlives matches and the game, and Back keeps it (ui/menu_dialog.nut), so leaving
+		// it has its own footer next to Back, shown only in a party. RB: in the lobby the stock game used it only for
+		// "View Live Stream", which never shows in Revive mode.
+		AddMenuFooterOption( menu, BUTTON_SHOULDER_RIGHT, "%[R_SHOULDER|]% Leave Party", "Leave Party", LeavePartyIfInOne, PartyHasMembers )
+	#endif
 	AddMenuFooterOption( menu, BUTTON_BACK, "#BACK_BUTTON_POSTGAME_REPORT", "#POSTGAME_REPORT", OpenPostGameMenu, IsPostGameMenuValid )
 	AddMenuFooterOption( menu, BUTTON_TRIGGER_RIGHT, "#R_TRIGGER_CHAT", "", null, IsVoiceChatPushToTalk )
 	#if !VANILLA
@@ -501,6 +508,25 @@ void function Lobby_CallsignButton3EventHandler( var button )
 	}
 }
 
+// R2Revive: the lobby's Leave Party footer. Asks first; LeaveParty (ui/menu_matchmaking_utility.nut) leaves the Revive
+// party through the launcher, and the lobby follows when the launcher confirms.
+void function LeavePartyIfInOne( var button )
+{
+	if ( !PartyHasMembers() )
+		return
+
+	DialogData dialogData
+	dialogData.header = "Leave the party?"
+	if ( AmIPartyLeader() )
+		dialogData.message = "The lead passes to the member who has been in the party longest."
+	dialogData.image = $"ui/menu/common/dialog_error"
+	AddDialogButton( dialogData, "#CANCEL_NO" )
+	AddDialogButton( dialogData, "#YES_LEAVE_PARTY", LeaveParty )
+	AddDialogFooter( dialogData, "#A_BUTTON_SELECT" )
+	AddDialogFooter( dialogData, "#B_BUTTON_BACK" )
+	OpenDialog( dialogData )
+}
+
 void function InviteFriendsIfAllowed( var button )
 {
 	if ( Hud_IsLocked( button ) )
@@ -727,9 +753,25 @@ void function LobbyMenuUpdate( var menu )
 	while ( GetTopNonDialogMenu() == menu )
 	{
 		bool inPendingOpenInvite = InPendingOpenInvite()
-		Hud_SetLocked( file.findGameButton, !IsPartyLeader() || inPendingOpenInvite )
+		#if VANILLA
+			Hud_SetLocked( file.findGameButton, !IsPartyLeader() || inPendingOpenInvite )
+		#else
+			// R2Revive: until the queue (Phase 3) every party member joins the leader's server through the server
+			// browser, so the button stays open to members too. The stock rule locked it to the leader.
+			Hud_SetLocked( file.findGameButton, inPendingOpenInvite )
+		#endif
 		Hud_SetLocked( file.inviteRoomButton, IsOpenInviteVisible() || GetPartySize() > 1 || inPendingOpenInvite )
 		Hud_SetLocked( file.inviteFriendsButton, inPendingOpenInvite )
+		#if !VANILLA
+			// R2Revive: footers are only redrawn on menu changes, and joining or leaving a party is not one. With a
+			// dialog open the footers belong to the dialog; closing it redraws the lobby's.
+			bool inParty = PartyHasMembers()
+			if ( inParty != file.leavePartyFooterShown && uiGlobal.activeMenu == menu )
+			{
+				file.leavePartyFooterShown = inParty
+				UpdateFooterOptions()
+			}
+		#endif
 
 		bool canGenUp = false
 		if ( GetUIPlayer() )
@@ -1159,6 +1201,11 @@ void function UpdateAnnouncementDialog()
 				uiGlobal.announcementVersionSeen = player.GetPersistentVarAsInt( "announcementVersionSeen" )
 
 			int announcementVersion = GetConVarInt( "announcementVersion" )
+			#if !VANILLA
+				// R2Revive: no lobby announcement. The lobby's local server sets Northstar's only one (Northstar.CustomServers
+				// autoexec_ns_server.cfg: "Progression can now be enabled!"), shown once to every new account.
+				announcementVersion = 0
+			#endif
 			if ( announcementVersion > uiGlobal.announcementVersionSeen )
 			{
 				OpenAnnouncementDialog()

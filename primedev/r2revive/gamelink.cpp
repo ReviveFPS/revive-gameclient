@@ -1,4 +1,5 @@
 #include "squirrel/squirrel.h"
+#include "gamelink.h"
 
 #include <rapidjson/document.h>
 
@@ -7,6 +8,7 @@
 #include <atomic>
 #include <deque>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 
@@ -19,7 +21,8 @@
 //   launcher -> game  {"type":"social","connection","state","chat"} (friends and party), {"type":"result","id","ok","error"?}
 // The game never holds the Revive session; the launcher runs each action through the api.
 // Scripts (UI and client VMs) use R2R_LinkConnected, R2R_LinkSocialVersion, R2R_LinkSocial, R2R_LinkAction and
-// R2R_LinkNextResult, and decode the JSON with DecodeJSON.
+// R2R_LinkNextResult, and decode the JSON with DecodeJSON. Native code (party.cpp) uses the R2R_GameLink functions in
+// gamelink.h; the answers to its actions go back to it, not to the scripts.
 
 namespace
 {
@@ -34,7 +37,9 @@ namespace
 		bool connected = false;
 		std::string social; // the latest {"type":"social",...} line
 		int socialVersion = 0;
-		std::deque<std::string> results;
+		std::deque<std::string> results; // answers to the scripts' actions
+		std::set<int> nativeIds; // actions sent by native code that still wait for their answer
+		std::deque<R2RGameLinkResult> nativeResults;
 		std::deque<std::string> outbox;
 		int nextId = 1;
 		HANDLE wake = nullptr; // set when the outbox has lines
@@ -89,6 +94,19 @@ namespace
 		}
 		else if (type == "result")
 		{
+			const int id = doc.HasMember("id") && doc["id"].IsInt() ? doc["id"].GetInt() : 0;
+			if (link.nativeIds.erase(id) > 0)
+			{
+				R2RGameLinkResult result;
+				result.id = id;
+				result.ok = doc.HasMember("ok") && doc["ok"].IsBool() && doc["ok"].GetBool();
+				if (doc.HasMember("error") && doc["error"].IsString())
+					result.error = doc["error"].GetString();
+				link.nativeResults.push_back(std::move(result));
+				while (link.nativeResults.size() > MAX_RESULTS)
+					link.nativeResults.pop_front();
+				return;
+			}
 			link.results.push_back(line);
 			while (link.results.size() > MAX_RESULTS)
 				link.results.pop_front();
@@ -186,6 +204,7 @@ namespace
 				spdlog::info("[R2Revive] launcher link lost");
 			link.connected = false;
 			link.outbox.clear();
+			link.nativeIds.clear(); // their answers will not come
 		}
 		CloseHandle(readEvent);
 		CloseHandle(writeEvent);
@@ -195,7 +214,8 @@ namespace
 	{
 		for (;;)
 		{
-			HANDLE pipe = CreateFileW(pipeName.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
+			HANDLE pipe =
+				CreateFileW(pipeName.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
 			if (pipe == INVALID_HANDLE_VALUE)
 			{
 				if (GetLastError() == ERROR_PIPE_BUSY)
@@ -228,7 +248,68 @@ namespace
 		L().wake = CreateEventW(nullptr, FALSE, FALSE, nullptr); // auto-reset
 		std::thread(Run, std::wstring(pipe.begin(), pipe.end()), key).detach();
 	}
+
+	// Queues one action for the launcher and returns its id; 0 when not connected, or when it is not one line of JSON.
+	int QueueAction(const std::string& action, bool native)
+	{
+		if (action.size() < 2 || action.size() > 8192 || action.front() != '{' || action.back() != '}' ||
+			action.find_first_of("\r\n") != std::string::npos)
+			return 0;
+		Link& link = L();
+		std::lock_guard<std::mutex> lock(link.mutex);
+		if (!link.connected || !link.wake)
+			return 0;
+		const int id = link.nextId++;
+		if (native)
+			link.nativeIds.insert(id);
+		link.outbox.push_back(fmt::format("{{\"type\":\"action\",\"id\":{},\"action\":{}}}", id, action));
+		SetEvent(link.wake);
+		return id;
+	}
 } // namespace
+
+bool R2R_GameLinkAvailable()
+{
+	return L().wake != nullptr;
+}
+
+bool R2R_GameLinkConnected()
+{
+	Link& link = L();
+	std::lock_guard<std::mutex> lock(link.mutex);
+	return link.connected;
+}
+
+int R2R_GameLinkSocialVersion()
+{
+	Link& link = L();
+	std::lock_guard<std::mutex> lock(link.mutex);
+	return link.socialVersion;
+}
+
+std::string R2R_GameLinkSocial(int& version)
+{
+	Link& link = L();
+	std::lock_guard<std::mutex> lock(link.mutex);
+	version = link.socialVersion;
+	return link.social;
+}
+
+int R2R_GameLinkSend(const std::string& actionJson)
+{
+	return QueueAction(actionJson, true);
+}
+
+bool R2R_GameLinkNextResult(R2RGameLinkResult& result)
+{
+	Link& link = L();
+	std::lock_guard<std::mutex> lock(link.mutex);
+	if (link.nativeResults.empty())
+		return false;
+	result = std::move(link.nativeResults.front());
+	link.nativeResults.pop_front();
+	return true;
+}
 
 // bool function R2R_LinkConnected()
 ADD_SQFUNC(
@@ -286,20 +367,7 @@ ADD_SQFUNC(
 	ScriptContext::UI | ScriptContext::CLIENT)
 {
 	const std::string action = g_pSquirrel[context]->getstring(sqvm, 1);
-	Link& link = L();
-	int id = 0;
-	if (action.size() >= 2 && action.size() <= 8192 && action.front() == '{' && action.back() == '}' &&
-		action.find_first_of("\r\n") == std::string::npos)
-	{
-		std::lock_guard<std::mutex> lock(link.mutex);
-		if (link.connected && link.wake)
-		{
-			id = link.nextId++;
-			link.outbox.push_back(fmt::format("{{\"type\":\"action\",\"id\":{},\"action\":{}}}", id, action));
-			SetEvent(link.wake);
-		}
-	}
-	g_pSquirrel[context]->pushinteger(sqvm, id);
+	g_pSquirrel[context]->pushinteger(sqvm, QueueAction(action, false));
 	return SQRESULT_NOTNULL;
 }
 

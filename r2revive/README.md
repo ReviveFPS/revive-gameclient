@@ -68,19 +68,23 @@ first. The launcher then sends the friends and party state its Party page shows,
 for (invite, accept, decline, leave, chat) through revive-api, so the game never holds the Revive session. Scripts
 use `R2R_LinkConnected()`, `R2R_LinkSocialVersion()`, `R2R_LinkSocial()` (JSON), `R2R_LinkAction( json )` (returns an
 id) and `R2R_LinkNextResult()`; the protocol is described in revive-platform `apps/launcher/src/main/gamelink.ts`.
+Native code uses the `R2R_GameLink` functions in `gamelink.h`; the answers to its actions go back to it, not to the
+scripts.
 
 `mods\R2Revive.Client\` holds Revive's menus. For now it sits on top of Northstar.Client (load priority 1, so its
 files win). It replaces these Northstar 1.31.14 files with copies whose changes are marked `// R2Revive`:
 
 | File | Change |
 | --- | --- |
-| `ui/menu_lobby.nut` | Invite Friends shows in Revive mode and opens `ReviveInviteFriendsMenu`; no Mod Settings button |
+| `ui/menu_lobby.nut` | Invite Friends shows in Revive mode and opens `ReviveInviteFriendsMenu`; a Leave Party footer next to Back (RB, shown only in a party, asks first); no Mod Settings button; the server browser button stays open to party members (until the queue they join the leader's server through it); no lobby announcement (Northstar's "Progression can now be enabled!", shown once to every new account) |
 | `ui/panel_mainmenu.nut` | "Multiplayer on Revive"; no Mod Settings button |
 | `ui/menu_main.nut` | no "+ NORTHSTAR" under the title; the EA token prompt in Revive's words, without Northstar's picture, asked at every start until the answer is Yes (Northstar's Mods menu, where a No could be changed, is gone) |
 | `ui/menu_ingame.nut` | no Mod Settings button in the pause menus |
 | `ui/menu_ns_setversionlabel.nut` | the title's version label reads "Revive <client version>" in the launcher's orange |
 | `ui/menu_ns_modmenu.nut` | no mod list and no "Mods" footer button on the title screen (`ReloadMods` kept for the server browser) |
 | `resource/ui/menus/video.menu` (stock file) | the FOV slider goes to 120 (`cl_fovScale` 1.6875) instead of 110 |
+| `ui/menu_matchmaking_utility.nut` (stock file) | `LeaveParty()`, the "Yes, leave party" button, calls `R2R_PartyLeave()` instead of the `party_leave` command |
+| `ui/menu_dialog.nut` (stock file) | the Back dialog keeps the party where the stock one ended it: in a party, Back in the lobby goes to the main menu as it does alone (the stock dialog offered only "Leave party"), and Leave in a match offers "Leave match" beside "Leave match and party" |
 
 `ReviveInviteFriendsMenu` is the game's own friends picker that Respawn built for Networks and never shipped, fed
 from the Revive friends list, with a search box that filters as you type. `ui/revive_link.nut` has the script helpers
@@ -97,14 +101,43 @@ target to 144, so `primedev/r2revive/fpscap.cpp` raises that clamp to 1000 (clie
 flag to `fps_max`, so the choice is saved in `profile.cfg`. Playing the game without R2Revive drops the line from
 `profile.cfg` again (the stock `fps_max` is not saved), and R2Revive is back on Auto next time.
 
+## The Revive party in the stock lobby (client, Revive mode)
+
+`primedev/r2revive/party.cpp` shows the party the launcher sends in the game's own party UI, with no script changes for
+it. The stock party lives in engine.dll: one structure that every script party function reads (`GetPartySize`,
+`AmIPartyLeader`, `GetPartyLeaderName`, `GetParty`, and `IsPartyMember` in a match), and the table of chat room users
+that the lobby's row of member names draws (`party.h` has both layouts). Respawn's servers filled them; every frame
+`R2R_PartyFrame` (called from the host frame hook) keeps them equal to the launcher's party and tells the menus
+(`UICodeCallback_SetChatroomMode`, `UICodeCallback_PartyUpdated`). So in a party of two or more the lobby's bottom
+panel reads `PARTY | #<leader>` and lists the members (you first, in orange), the lobby's Leave Party footer leaves
+it (Back keeps it), and party members' names are green in a match. Alone, the engine's data stays empty and the lobby is as before. When the
+launcher has been gone for 15 seconds the party is taken down.
+
+What talked to Respawn's servers is off in Revive mode, and untouched in EA mode (`-vanilla`):
+
+- the engine's party frame (create, update, keep-alive with the EA tokens, long polls) never runs, and the four party
+  host convars are emptied;
+- `createparty` and `party_leave` do nothing (stock menus run `party_leave` on the way to the title screen too, and
+  a Revive party outlives that); leaving is the script native `R2R_PartyLeave()`;
+- a line typed into the lobby's chat box goes to the Revive party chat (the launcher's `chat` action), and the
+  party's lines are written into the box; refusals show there too; party chat is not copied into the log;
+- hovering a member's name opens no player card (the stock one asks Respawn's servers; Revive's comes in Phase 4).
+  Clicking a name still opens the EA app's profile overlay, as in the stock game; Revive's player card is meant to
+  replace that too.
+
+The party members' EA user ids come from revive-api (`eaUid`); without them (an older api) the lobby still works, but
+names in a match are not green. Offsets are for the current game build. Background and addresses:
+`docs/research/stock-party-findings.md` in the workspace repo, section 13.
+
 ## Party diagnostics (console commands, client)
 
-For the Phase 2F party work: `primedev/r2revive/partydiag.cpp` reads and writes the engine's party structure, which
-every stock party function in client.dll reads. Nothing runs unless a command is typed. `rv_party_dump` prints it and
-the four party host convars; `rv_party_fake [leader|member] [2-6] [nomode]` writes a made-up party with you in it
-and switches the lobby panel to party mode; `rv_party_clear` empties it; `rv_party_mode party|chatroom` only switches
-the panel; `rv_partydiag_chat 1` logs what reaches the engine's party chat send, `2` also drops it. Offsets are for
-the current game build. Background: `docs/research/stock-party-findings.md` in the workspace repo.
+`primedev/r2revive/partydiag.cpp`; nothing runs unless a command is typed. `rv_party_dump` prints the engine's party
+structure, the chat room users and the four party host convars. `rv_party_fake [leader|member] [2-6] [nomode]` (Revive
+mode only) writes a made-up party with you in it through the same code as the real one and switches the lobby panel
+to party mode; the launcher's party is not shown until `rv_party_clear`, which ends the made-up one.
+`rv_party_mode party|chatroom` only switches the panel. `rv_partydiag_chat 1` logs each line typed into the lobby's
+chat box, `2` also drops it. To test the real path alone, start a development launcher with `REVIVE_FAKE_PARTY=2`: the
+game gets a party with two made-up members.
 
 ## Replay test (`sv_cheats 1` only)
 

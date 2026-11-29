@@ -9,6 +9,7 @@
 #include "squirrel/squirrel.h"
 #include "plugins/pluginmanager.h"
 #include "r2revive/netdiag.h"
+#include "r2revive/party.h"
 
 #include <chrono>
 
@@ -173,6 +174,8 @@ static void __fastcall h_CHostState__FrameUpdate(CHostState* self, double flCurr
 		g_pSquirrel[ScriptContext::SERVER]->ProcessMessageBuffer();
 
 	g_pPluginManager->RunFrame();
+
+	R2R_PartyFrame(); // R2Revive: the launcher's party into the stock lobby
 }
 
 ON_DLL_LOAD_RELIESON("engine.dll", HostState, ConVar, (CModule module))
