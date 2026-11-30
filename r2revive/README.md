@@ -182,12 +182,14 @@ way round, as stock holds one anti-titan weapon and one pistol: both slots list 
 and picking the kind the other slot holds swaps the two. The second primary's mods and sight sit on its row (Mod1,
 Mod2, Mod3 as the sight) plus a fourth button for the Pro Screen, which it shares with the primary (`primaryMod3`; the
 loadout has no field of its own for it). Picking the kit puts a copy of the primary where the anti-titan weapon was;
-leaving it puts an anti-titan weapon back in the second primary's slot.
+leaving it puts an anti-titan weapon back in the second primary's slot. With the kit, every pilot weapon also holsters
+and draws in half its time; Quick Swap's holster scale (`weaponFastHolsterScale`, 0.25) multiplies on top.
 
 | File | Part |
 |---|---|
 | `mod.pdiff` | `pas_pilot_hunter` added to the persistence enum `pilotPassive` (LF line endings only, see `.gitattributes`) |
-| `revive_pilot_hunter.nut` | registers the item (`AddCallback_OnRegisterCustomItems`, unlock at level 30 for progression) |
+| `revive_pilot_hunter.nut` | registers the item (`AddCallback_OnRegisterCustomItems`, unlock at level 30 for progression); on the server, gives a player whose loadout has the kit the extra weapon mod `pas_pilot_hunter` (`AddCallback_OnPlayerGetsNewPilotLoadout`) |
+| `keyvalues/scripts/weapons/mp_weapon_*.txt` | Northstar keyvalues patches for the 31 pilot weapons: the weapon mod `pas_pilot_hunter` with `holster_time` and `deploy_time` at `*0.5`. The EPG sets neither (its animations decide, 0.50 s and 0.83 s), so its patch sets 0.25 and 0.42 |
 | `sh_passives.gnut` | stock copy with the engine passive `PAS_PILOT_HUNTER` (101 of 128) |
 | `sh_loadouts.nut` | Northstar copy: slot rules (`PilotHunter_*`), server validation, the slot conversion on kit change |
 | `ui/_loadout_shared.nut`, `ui/menu_edit_loadout_pilot.nut`, `ui/menu_pilot_loadouts_shared.nut` | menus: primaries and pistols for SECONDARY and BACKUP, the slot swap, primary mods and sights for the second primary |

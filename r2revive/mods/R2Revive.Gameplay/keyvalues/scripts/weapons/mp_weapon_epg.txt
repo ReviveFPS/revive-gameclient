@@ -1,0 +1,14 @@
+// R2Revive.Gameplay: Pilot Hunter (Kit 1) halves this weapon's holster and draw times. The EPG sets no holster_time or
+// deploy_time, so the game plays its animations at full length (ptpov_epg.mdl: holster 0.500 s, draw 0.833 s), and
+// "*0.5" of an unset time changes nothing. The kit sets half of those lengths directly instead.
+WeaponData
+{
+	Mods
+	{
+		pas_pilot_hunter
+		{
+			"holster_time"	"0.25"
+			"deploy_time"	"0.42"
+		}
+	}
+}

@@ -1,6 +1,6 @@
 {
 	"Name": "R2Revive.Gameplay",
-	"Description": "Revive's gameplay and balance changes, Revive mode only (never in EA mode). Loaded by Revive clients and Revive game servers alike. Pilot Hunter: a Kit 1 choice that swaps the anti-titan weapon for a second primary weapon.",
+	"Description": "Revive's gameplay and balance changes, Revive mode only (never in EA mode). Loaded by Revive clients and Revive game servers alike. Pilot Hunter: a Kit 1 choice that swaps the anti-titan weapon for a second primary weapon and halves holster and draw times.",
 	"Version": "0.1.0",
 	"LoadPriority": 2,
 	"RequiredOnClient": true,

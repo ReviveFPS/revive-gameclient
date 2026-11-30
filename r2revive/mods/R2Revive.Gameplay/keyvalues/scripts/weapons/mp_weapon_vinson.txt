@@ -1,0 +1,14 @@
+// R2Revive.Gameplay: Pilot Hunter (Kit 1) halves this weapon's holster and draw times. The server gives players with the
+// kit "pas_pilot_hunter" as an extra weapon mod (revive_pilot_hunter.nut). Quick Swap still multiplies the holster time
+// by weaponFastHolsterScale (0.25) on top. Same file for every pilot weapon except the EPG (see its file).
+WeaponData
+{
+	Mods
+	{
+		pas_pilot_hunter
+		{
+			"holster_time"	"*0.5"
+			"deploy_time"	"*0.5"
+		}
+	}
+}
