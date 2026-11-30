@@ -230,9 +230,8 @@ uncompressed RGBA texture with array size 1 loaded, and the engine found the ima
 In game, `rv_uimg_check [image path ...]` (R2Revive `primedev/r2revive/uimgdiag.cpp`) prints whether the engine's
 image map holds an image, what its own lookup returns, the image's placement data, the start of its atlas's texture
 header, its GPU objects, and the loaded atlases; by default it compares the Pilot Hunter and Titan Hunter kit icons.
-`rv_uimg_poke <path> <slot> <image>` points an image name at another atlas image, `rv_uimg_retexture <slot> <from>`
-draws an atlas with another atlas's texture, and `rv_uimg_watch <slot>` logs the draw batches of an atlas (all until
-restart).
+`rv_uimg_poke <path> <slot> <image>` points an image name at another atlas image and `rv_uimg_retexture <slot> <from>`
+draws an atlas with another atlas's texture (both until restart). The commands cost nothing until typed.
 
 ## What gets installed
 

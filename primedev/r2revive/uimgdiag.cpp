@@ -4,21 +4,19 @@
 #include <d3d11.h>
 
 #include <algorithm>
-#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <string>
 
 // R2Revive: diagnostics for UI image atlases (uimg assets), for custom menu icons such as R2Revive.Gameplay's
-// paks/r2revive_gameplay.rpak (the Pilot Hunter kit icon). Console commands, plus one log line per GPU buffer the
-// material system creates for an atlas or font (a few dozen per session).
+// paks/r2revive_gameplay.rpak (the Pilot Hunter kit icon). Console commands only: nothing runs until one is typed.
+// (The drawing fix itself is uimgpairs.cpp.)
 //   rv_uimg_check [image path ...]   for each path (default: the Pilot Hunter and Titan Hunter kit icons) prints its
 //                                    lookup key, whether the engine's image map holds it, what the engine's own
 //                                    lookup returns, and the GPU objects its atlas draws with; then lists the atlases.
 //   rv_uimg_poke <path> <slot> <image>  points an image name at another atlas slot and image index (until restart):
 //                                    swaps a custom icon with a stock one to tell a broken atlas from a broken menu.
 //   rv_uimg_retexture <slot> <from>  draws an atlas with another atlas's texture (until restart).
-// Also logs, once per session, each 128x128 single-mip texture D3D creates (the pixel data it got).
 //
 // How the engine finds a UI image by name (engine.dll, current Titanfall 2 build; read in Ghidra, 2026-11-29):
 // - 0xfb500 registers the asset type "uimg" (version 10, header 0x40, native struct 0x48). Each atlas's native struct
@@ -33,6 +31,10 @@
 // - Drawing (engine 0xfac20): per batch the RUI material gets texture slot 1 = the atlas's texture (native + 0x38) and
 //   buffer slot 3 = that handle. The material system binds a texture slot through the texture's view at +0x120
 //   (materialsystem 0x511d0).
+//
+// For a temporary diagnostic hook in this path: 0xfac20 (batch draw) and 0x4fa0 (materialsystem buffer creation) were
+// detoured safely on 2026-11-30. Never detour 0xfc0c0 (puts an atlas on the current draw batch): its caller, the image
+// quad builder 0xf7a80, keeps values in scratch registers across that call, and the detour crashed the game.
 
 namespace
 {
@@ -43,7 +45,6 @@ namespace
 	constexpr int ATLAS_SLOTS_TO_SCAN = 20; // the pool ends where the RUI layer data starts, at 0x12a266e0
 
 	// materialsystem_dx11.dll
-	constexpr uintptr_t RVA_MS_CREATE_STRUCTURED_BUFFER = 0x4FA0;
 	constexpr uintptr_t RVA_MS_BUFFER_SLOTS = 0x13E00B0; // 128 slots of 0x20, indexed by handle & 0x7f
 
 	struct ImageEntry
@@ -94,7 +95,6 @@ namespace
 	uintptr_t g_materialSystem = 0;
 	int64_t(__fastcall* o_ImageLookup)(void* unused, const char* name) = nullptr;
 	uint64_t(__fastcall* o_StringHash)(const char* alignedString) = nullptr;
-	uint32_t(__fastcall* o_CreateStructuredBuffer)(int stride, int count, const void* data, void* unused, uint32_t flags) = nullptr;
 
 	ImageMap* Map()
 	{
@@ -423,155 +423,6 @@ namespace
 		a->textureGuid = texture;
 	}
 
-	// One line per 128x128 single-mip BC7 texture D3D creates (a kit icon atlas): the pixel data it was given,
-	// and how many of the first mip's bytes are not zero (all-zero BC7 blocks draw as nothing).
-	HRESULT(STDMETHODCALLTYPE* o_CreateTexture2D)
-	(ID3D11Device* self, const D3D11_TEXTURE2D_DESC* desc, const D3D11_SUBRESOURCE_DATA* init, ID3D11Texture2D** out) = nullptr;
-	std::atomic<int> g_textureLines {0};
-
-	HRESULT STDMETHODCALLTYPE
-	h_CreateTexture2D(ID3D11Device* self, const D3D11_TEXTURE2D_DESC* desc, const D3D11_SUBRESOURCE_DATA* init, ID3D11Texture2D** out)
-	{
-		const HRESULT hr = o_CreateTexture2D(self, desc, init, out);
-		if (!desc || desc->Width != 128 || desc->Height != 128 || desc->MipLevels != 1 ||
-			(desc->Format != DXGI_FORMAT_BC7_UNORM && desc->Format != DXGI_FORMAT_BC7_UNORM_SRGB) || g_textureLines.fetch_add(1) >= 40)
-			return hr;
-
-		std::string data = "no initial data";
-		if (init && PlausiblePointer(init->pSysMem))
-		{
-			const bool blockCompressed = (desc->Format >= DXGI_FORMAT_BC1_TYPELESS && desc->Format <= DXGI_FORMAT_BC5_SNORM) ||
-										 (desc->Format >= DXGI_FORMAT_BC6H_TYPELESS && desc->Format <= DXGI_FORMAT_BC7_UNORM_SRGB);
-			const size_t bytes = static_cast<size_t>(init->SysMemPitch) * (blockCompressed ? 32 : 128);
-			const auto* p = static_cast<const uint8_t*>(init->pSysMem);
-			size_t nonZero = 0;
-			for (size_t i = 0; i < bytes; i++)
-				nonZero += p[i] != 0;
-			data = fmt::format(
-				"data 0x{:X}, pitch {}, first bytes {}, {} of {} bytes not zero",
-				reinterpret_cast<uintptr_t>(p),
-				init->SysMemPitch,
-				HexBytes(p, 16),
-				nonZero,
-				bytes);
-		}
-		spdlog::info(
-			"[R2Revive] uimgdiag: texture 128x128 created: format {}, array {}, usage {}, {}; hr 0x{:X}, texture 0x{:X}",
-			static_cast<int>(desc->Format),
-			desc->ArraySize,
-			static_cast<int>(desc->Usage),
-			data,
-			static_cast<uint32_t>(hr),
-			out ? reinterpret_cast<uintptr_t>(*out) : 0);
-		return hr;
-	}
-
-	// rv_uimg_watch <slot>: logs (up to WATCH_LINES lines) the draw batches of one atlas slot that reach the GPU.
-	// engine 0xfac20 draws a layer's batches: per batch, texture slot 1 = atlas texture, buffer slot 3 = UV buffer.
-	// Its one caller (0xfaad0) uses only preserved registers after the call, so a plain detour is safe here. NOT safe:
-	// 0xfc0c0, which puts an atlas on the current batch: its caller, the quad builder 0xf7a80, keeps values in scratch
-	// registers across that call, and a detour there crashed the game (2026-11-30).
-	constexpr uintptr_t RVA_DRAW_BATCHES = 0xFAC20;
-	constexpr int WATCH_LINES = 40;
-	std::atomic<int> g_watchSlot {-1};
-	std::atomic<int> g_watchLines {WATCH_LINES};
-
-	int SlotOf(const void* atlas)
-	{
-		const uintptr_t p = reinterpret_cast<uintptr_t>(atlas);
-		const uintptr_t pool = g_engine + RVA_ATLAS_POOL;
-		if (!atlas || p < pool || (p - pool) % sizeof(AtlasNative) != 0)
-			return -1;
-		return static_cast<int>((p - pool) / sizeof(AtlasNative));
-	}
-
-	bool TakeWatchLine()
-	{
-		return g_watchLines.fetch_add(1) < WATCH_LINES;
-	}
-
-	void(__fastcall* o_DrawBatches)(uint16_t layer, uint8_t* batches, uint32_t from, uint32_t to) = nullptr;
-	void __fastcall h_DrawBatches(uint16_t layer, uint8_t* batches, uint32_t from, uint32_t to)
-	{
-		const int watch = g_watchSlot.load();
-		if (watch >= 0 && batches)
-		{
-			for (uint32_t i = from; i < to; i++)
-			{
-				const uint8_t* b = batches + i * 0x18;
-				const auto* atlas = *reinterpret_cast<const AtlasNative* const*>(b + 0x10);
-				if (SlotOf(atlas) != watch || !TakeWatchLine())
-					continue;
-				const uint32_t start = *reinterpret_cast<const uint32_t*>(b + 4);
-				const uint32_t end = i + 1 < to ? *reinterpret_cast<const uint32_t*>(b + 0x18 + 4) : 0;
-				spdlog::info(
-					"[R2Revive] uimgdiag: watch: layer {} draws batch {} with atlas slot {}: quads {}..{}, font 0x{:X}, texture 0x{:X}, UV "
-					"handle {}",
-					layer,
-					i,
-					watch,
-					start,
-					end,
-					*reinterpret_cast<const uintptr_t*>(b + 8),
-					atlas->textureGuid,
-					atlas->rendererHandle);
-			}
-		}
-		o_DrawBatches(layer, batches, from, to);
-	}
-
-	void ConCommand_rv_uimg_watch(const CCommand& args)
-	{
-		const int slot = args.ArgC() > 1 ? atoi(args.Arg(1)) : -1;
-		g_watchLines = 0;
-		g_watchSlot = slot;
-		spdlog::info("[R2Revive] uimgdiag: watching atlas slot {} for the next {} log lines", slot, WATCH_LINES);
-	}
-
-	// The device only exists once the material system is up; take it from the first buffer it makes.
-	void HookTextureCreation(ID3D11Buffer* buffer)
-	{
-		static std::atomic_flag tried = ATOMIC_FLAG_INIT;
-		if (!PlausiblePointer(buffer) || tried.test_and_set())
-			return;
-		ID3D11Device* device = nullptr;
-		buffer->GetDevice(&device);
-		if (!device)
-			return;
-		void** vtable = *reinterpret_cast<void***>(device);
-		o_CreateTexture2D = reinterpret_cast<decltype(o_CreateTexture2D)>(vtable[5]); // IUnknown 0-2, CreateBuffer 3, 1D 4, 2D 5
-		device->Release();
-		HookAttach(&(PVOID&)o_CreateTexture2D, (PVOID)h_CreateTexture2D);
-	}
-
-	// One line per buffer the material system makes (atlas UV blocks have stride 16): what data the engine passed and
-	// whether the buffer and its view exist. Handle numbers match the atlases' renderer handles.
-	uint32_t __fastcall h_CreateStructuredBuffer(int stride, int count, const void* data, void* unused, uint32_t flags)
-	{
-		const uint32_t handle = o_CreateStructuredBuffer(stride, count, data, unused, flags);
-		std::string sample;
-		if (PlausiblePointer(data) && stride == 16 && count > 0)
-		{
-			const float* f = static_cast<const float*>(data);
-			sample = fmt::format(", first UV {} {} {} {}", f[0], f[1], f[2], f[3]);
-			if (count == 578) // the stock menu atlas: its Titan Hunter kit icon is image 433
-				sample += fmt::format(", image 433 UV {} {} {} {}", f[433 * 4], f[433 * 4 + 1], f[433 * 4 + 2], f[433 * 4 + 3]);
-		}
-		const BufferSlot* s = Slot(handle);
-		if (s)
-			HookTextureCreation(s->buffer);
-		spdlog::info(
-			"[R2Revive] uimgdiag: buffer {} created: stride {}, count {}, flags 0x{:X}, data 0x{:X}{}; buffer 0x{:X}, view 0x{:X}",
-			handle & 0x7F,
-			stride,
-			count,
-			flags,
-			reinterpret_cast<uintptr_t>(data),
-			sample,
-			s ? reinterpret_cast<uintptr_t>(s->buffer) : 0,
-			s ? reinterpret_cast<uintptr_t>(s->view) : 0);
-		return handle;
-	}
 } // namespace
 
 ON_DLL_LOAD_CLIENT_RELIESON("engine.dll", R2ReviveUimgDiag, ConCommand, (CModule module))
@@ -590,14 +441,6 @@ ON_DLL_LOAD_CLIENT_RELIESON("engine.dll", R2ReviveUimgDiag, ConCommand, (CModule
 		ConCommand_rv_uimg_poke,
 		"R2Revive: rv_uimg_poke <image path> <atlas slot> <image index> points an image name at another atlas image until restart",
 		FCVAR_CLIENTDLL);
-	o_DrawBatches = module.Offset(RVA_DRAW_BATCHES).RCast<decltype(o_DrawBatches)>();
-	HookAttach(&(PVOID&)o_DrawBatches, (PVOID)h_DrawBatches);
-
-	RegisterConCommand(
-		"rv_uimg_watch",
-		ConCommand_rv_uimg_watch,
-		"R2Revive: rv_uimg_watch <atlas slot> logs the next draw batches of that atlas (-1 stops)",
-		FCVAR_CLIENTDLL);
 	RegisterConCommand(
 		"rv_uimg_retexture",
 		ConCommand_rv_uimg_retexture,
@@ -607,7 +450,5 @@ ON_DLL_LOAD_CLIENT_RELIESON("engine.dll", R2ReviveUimgDiag, ConCommand, (CModule
 
 ON_DLL_LOAD_CLIENT("materialsystem_dx11.dll", R2ReviveUimgDiagMaterialSystem, (CModule module))
 {
-	g_materialSystem = module.Offset(0).GetPtr();
-	o_CreateStructuredBuffer = module.Offset(RVA_MS_CREATE_STRUCTURED_BUFFER).RCast<decltype(o_CreateStructuredBuffer)>();
-	HookAttach(&(PVOID&)o_CreateStructuredBuffer, (PVOID)h_CreateStructuredBuffer);
+	g_materialSystem = module.Offset(0).GetPtr(); // for the UV buffer table rv_uimg_check reads
 }
