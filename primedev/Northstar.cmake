@@ -140,6 +140,8 @@ add_library(
     "r2revive/serverevents.cpp"
     "r2revive/serverevents.h"
     "r2revive/statslog.cpp"
+    "r2revive/uimgdiag.cpp"
+    "r2revive/uimgpairs.cpp"
     "server/auth/bansystem.cpp"
     "server/auth/bansystem.h"
     "server/auth/serverauthentication.cpp"

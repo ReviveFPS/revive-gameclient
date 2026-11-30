@@ -377,3 +377,6 @@ MigrationBackup/
 # Nix outputs
 .clangd
 result
+
+# r2revive/rpak/build-rpak.ps1 intermediates
+r2revive/rpak/build/

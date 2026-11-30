@@ -1,1 +1,5 @@
 **/thirdparty/** linguist-vendored
+
+# Northstar reads mod.pdiff byte for byte and fails on CR line endings (ModManager::BuildPdef)
+*.pdiff text eol=lf
+*.rpak binary

@@ -168,6 +168,70 @@ engine's delay directly. The same file adds `rv_replaydiag` (off by default): 1 
 `<profile>\netdiag\replaydiag-*.jsonl` once a second, 2 also writes every snapshot's changes to `replaydiag-*.bin` to
 measure replay file sizes. Background and results: `docs/research/replay-engine-findings.md` in the workspace repo.
 
+## Gameplay changes: R2Revive.Gameplay (Revive mode, clients and servers)
+
+Changes to how the game plays or is balanced go in `mods\R2Revive.Gameplay`, never into EA mode (`R2Revive.EA`).
+Revive clients get it like every other mod here (the launcher's Revive profile); Revive game servers get it beside
+`server-mods` (`revive-gameserver`'s `push-gameserver-image.ps1` stages both, its local compose mounts both). It is
+`RequiredOnClient`: server and client must carry the same version, and a change to `mod.pdiff` must reach the game
+servers before the client release (a client with a value the server's persistence layout lacks is reset and kicked).
+
+**Pilot Hunter** (Kit 1, `pas_pilot_hunter`): a second primary weapon instead of the anti-titan weapon (any primary,
+the same one as slot 1 included). SECONDARY (slot 2) and BACKUP (slot 3) then hold one primary and one pistol, either
+way round, as stock holds one anti-titan weapon and one pistol: both slots list the primary categories and Pistol,
+and picking the kind the other slot holds swaps the two. The second primary's mods and sight sit on its row (Mod1,
+Mod2, Mod3 as the sight) plus a fourth button for the Pro Screen, which it shares with the primary (`primaryMod3`; the
+loadout has no field of its own for it). Picking the kit puts a copy of the primary where the anti-titan weapon was;
+leaving it puts an anti-titan weapon back in the second primary's slot.
+
+| File | Part |
+|---|---|
+| `mod.pdiff` | `pas_pilot_hunter` added to the persistence enum `pilotPassive` (LF line endings only, see `.gitattributes`) |
+| `revive_pilot_hunter.nut` | registers the item (`AddCallback_OnRegisterCustomItems`, unlock at level 30 for progression) |
+| `sh_passives.gnut` | stock copy with the engine passive `PAS_PILOT_HUNTER` (101 of 128) |
+| `sh_loadouts.nut` | Northstar copy: slot rules (`PilotHunter_*`), server validation, the slot conversion on kit change |
+| `ui/_loadout_shared.nut`, `ui/menu_edit_loadout_pilot.nut`, `ui/menu_pilot_loadouts_shared.nut` | menus: primaries and pistols for SECONDARY and BACKUP, the slot swap, primary mods and sights for the second primary |
+| `resource/ui/menus/panels/pilotloadout.res` | stock copy with the second primary's Pro Screen buttons (`ButtonSecondaryProScreen`, `ButtonWeapon3ProScreen`) |
+| `paks/r2revive_gameplay.rpak` | the kit icon (`rui/r2revive/kits/pilot_hunter`), built by `rpak\build-rpak.ps1`; `paks\` sits at the mod root beside `mod.json` (Northstar does not look in `mod\paks`); `rpak.json` loads it right after `ui.rpak`, like the stock UI atlases (as a Preload pak it loaded first and the image did not show) |
+
+Copied files mark their changes with `R2Revive: Pilot Hunter`; when the pinned Northstar version moves, diff the
+copies against the new Northstar files.
+
+### Kit icons (`rpak\`)
+
+`rpak\build-rpak.ps1` builds the icons from our artwork in `rpak\icons\` (Pilot Hunter: `icons\pilot_hunter_art.png`)
+and packs them into one UI image atlas in `paks\r2revive_gameplay.rpak`, 160x128. Image paths in it start with
+`rui/r2revive/`. A stock kit icon is a 128x128 cell in the game's menu UI atlas: a translucent tile plate shared by
+all kits, a pale glyph (light blue at the top to near white) with a soft halo, and salmon accents; the tile's shape,
+cut corners and selection frame come from the loadout button, not the icon. `rpak\KitIcon.cs` (`FromArt`) therefore
+drops the artwork's own plate and edge: it lifts the white figure and the salmon accents off the artwork, puts them on
+the stock plate (taken from six stock kit icons) in the stock style, and fits the crosshair ring to Titan Hunter's.
+For Pilot Hunter the helmet is also scaled to 80% towards the neck (the build script holds those art coordinates). Tools, in `%LOCALAPPDATA%\Programs`: `rsx\rsx_nogui.exe` (r-ex/rsx 2.4.1), `texconv\texconv.exe`
+(microsoft/DirectXTex), `repak\RePak.exe` (r-ex/RePak 1.4.0). Check an rpak with
+`rsx_nogui.exe -nogui -export --exporttypes uimg --exportdir <dir> <rpak>`.
+
+The loadout buttons (`ui/loadout_button_medium.rpak`) draw each icon together with a second image, the white tile
+mask `rui/borders/menu_border_button` from the stock menu atlas, and the engine draws such a pair only when both
+images are on one atlas (engine `0xf72f0`). So the atlas also carries a copy of that mask's 27x27 cell, taken from
+the stock atlas (extracted once to `<workspace>\gamefiles\extracted\rsx\menu.png`, gitignored), under the name
+`rui/r2revive/pair/rui/borders/menu_border_button`, and Northstar.dll (`primedev/r2revive/uimgpairs.cpp`) pairs our
+icon with that copy instead of the stock mask. Another stock image paired with an R2Revive image gets a copy the
+same way (`rui/r2revive/pair/<its path>`); without one, the DLL draws our image alone and logs the pair once
+("[R2Revive] image pairs: ...").
+
+The atlas texture copies what the stock UI atlases use: BC7 sRGB (engine format 13) and texture array size 0, which
+RePak cannot write (it takes the DDS's array size, 1), so the script patches that header byte after the build. It
+also moves each image's name offset to where the engine expects it: RePak 1.4.0 writes it into the field the engine
+reads as the image's draw flags (stock icons have 0 there). An
+uncompressed RGBA texture with array size 1 loaded, and the engine found the image by name, but nothing was drawn.
+
+In game, `rv_uimg_check [image path ...]` (R2Revive `primedev/r2revive/uimgdiag.cpp`) prints whether the engine's
+image map holds an image, what its own lookup returns, the image's placement data, the start of its atlas's texture
+header, its GPU objects, and the loaded atlases; by default it compares the Pilot Hunter and Titan Hunter kit icons.
+`rv_uimg_poke <path> <slot> <image>` points an image name at another atlas image, `rv_uimg_retexture <slot> <from>`
+draws an atlas with another atlas's texture, and `rv_uimg_watch <slot>` logs the draw batches of an atlas (all until
+restart).
+
 ## What gets installed
 
 ```

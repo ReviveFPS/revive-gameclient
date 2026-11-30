@@ -1,0 +1,5 @@
+{
+	"Postload": {
+		"r2revive_gameplay.rpak": "ui.rpak"
+	}
+}

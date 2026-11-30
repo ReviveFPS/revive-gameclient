@@ -1,0 +1,5 @@
+// R2Revive.Gameplay: new values in persistent data enums. Keep LF line endings: Northstar's pdiff reader
+// (ModManager::BuildPdef) keeps a CR in the enum name and then cannot find the enum.
+$ENUM_ADD pilotPassive
+	pas_pilot_hunter
+$ENUM_END
