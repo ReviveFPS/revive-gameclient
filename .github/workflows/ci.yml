@@ -50,6 +50,24 @@ jobs:
           path: |
             build/game/
 
+  # R2Revive: the org's artifact storage is small, so keep only the two newest builds per compiler
+  # (artifact names end in -<commit>; that suffix is ignored when grouping).
+  prune-artifacts:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.expired | not) | [.id, .name, .created_at] | @tsv' \
+          | sort -t$'\t' -k3,3r \
+          | awk -F'\t' '{ k = $2; sub(/-[0-9a-f]+$/, "", k); if (++n[k] > 2) print $1 }' \
+          | while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"; done
+
   format-check:
     runs-on: ubuntu-latest
     steps:
