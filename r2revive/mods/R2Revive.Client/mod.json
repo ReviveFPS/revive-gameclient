@@ -17,6 +17,20 @@
 			}
 		},
 		{
+			"Path": "ui/revive_invite_prompt.nut",
+			"RunOn": "UI",
+			"UICallback": {
+				"Before": "AddReviveInvitePrompt"
+			}
+		},
+		{
+			"Path": "client/revive_invite_prompt.gnut",
+			"RunOn": "CLIENT && MP",
+			"ClientCallback": {
+				"After": "ReviveInvitePrompt_ClientInit"
+			}
+		},
+		{
 			"Path": "ui/menu_revive_max_fps.nut",
 			"RunOn": "UI",
 			"UICallback": {

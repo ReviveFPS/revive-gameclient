@@ -127,6 +127,8 @@ add_library(
     "r2revive/fpscap.cpp"
     "r2revive/gamelink.cpp"
     "r2revive/gamelink.h"
+    "r2revive/inviteprompt.cpp"
+    "r2revive/inviteprompt.h"
     "r2revive/launchcode.cpp"
     "r2revive/launchcode.h"
     "r2revive/netdiag.cpp"

@@ -1,5 +1,6 @@
 #include "party.h"
 #include "gamelink.h"
+#include "inviteprompt.h"
 #include "client/localchatwriter.h"
 #include "client/r2client.h"
 #include "core/vanilla.h"
@@ -11,6 +12,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <ctime>
 #include <deque>
 #include <set>
 #include <string>
@@ -62,6 +64,7 @@ namespace
 		uint64_t frame = 0;
 		int socialVersion = 0;
 		R2RPartyView wanted; // the party the launcher last sent
+		std::vector<R2RInvite> invites; // invitations the launcher last sent
 		ULONGLONG lastConnected = 0;
 		bool notifyPending = false;
 		bool shownParty = false; // the lobby panel was put in party mode
@@ -134,6 +137,22 @@ namespace
 	{
 		const rapidjson::Value* value = Member(object, key);
 		return value && value->IsString() ? std::string(value->GetString(), value->GetStringLength()) : std::string();
+	}
+
+	// "2026-11-29T06:31:33.123Z" (the api's ISO times, always UTC) as Unix milliseconds; 0 when unreadable.
+	int64_t UnixMsOf(const std::string& iso)
+	{
+		std::tm tm {};
+		int millis = 0;
+		if (sscanf_s(iso.c_str(), "%d-%d-%dT%d:%d:%d", &tm.tm_year, &tm.tm_mon, &tm.tm_mday, &tm.tm_hour, &tm.tm_min, &tm.tm_sec) != 6)
+			return 0;
+		const size_t dot = iso.find('.');
+		if (dot != std::string::npos)
+			millis = atoi(iso.substr(dot + 1, 3).c_str());
+		tm.tm_year -= 1900;
+		tm.tm_mon -= 1;
+		const time_t seconds = _mkgmtime(&tm);
+		return seconds == -1 ? 0 : static_cast<int64_t>(seconds) * 1000 + millis;
 	}
 
 	// ---- chat ----
@@ -312,6 +331,26 @@ namespace
 			view.numSlots = std::max<int>(size && size->IsInt() ? size->GetInt() : 0, static_cast<int>(view.members.size()));
 		}
 		g_feed.wanted = std::move(view);
+
+		// Invitations for the invite prompt (inviteprompt.cpp).
+		std::vector<R2RInvite> invites;
+		const rapidjson::Value* incoming = Member(state, "invites");
+		if (incoming && incoming->IsArray())
+		{
+			for (const rapidjson::Value& entry : incoming->GetArray())
+			{
+				R2RInvite invite;
+				invite.id = Text(&entry, "id");
+				invite.from = Text(Member(&entry, "from"), "name");
+				invite.leader = Text(Member(&entry, "leader"), "name");
+				const rapidjson::Value* size = Member(&entry, "size");
+				invite.size = size && size->IsInt() ? size->GetInt() : 0;
+				invite.expiresAtMs = UnixMsOf(Text(&entry, "expiresAt"));
+				if (!invite.id.empty() && !invite.from.empty())
+					invites.push_back(std::move(invite));
+			}
+		}
+		g_feed.invites = std::move(invites);
 
 		const rapidjson::Value* chat = Member(&doc, "chat");
 		if (chat && chat->IsArray())
@@ -539,14 +578,22 @@ void R2R_PartyFrame()
 		ReadSocial(json);
 	}
 
+	// Without the launcher there is no party to show; a short gap (the launcher restarting) changes nothing.
+	const ULONGLONG now = GetTickCount64();
+	if (R2R_GameLinkConnected())
+		feed.lastConnected = now;
+	const bool linked = feed.lastConnected != 0 && now - feed.lastConnected < LINK_GRACE_MS;
+
+	// The invite prompt: the launcher's invitations while it is there; a completed hold becomes an action.
+	if (feed.frame % 15 == 0)
+		R2R_InvitePromptSetInvites(linked ? feed.invites : std::vector<R2RInvite>());
+	const std::string inviteAction = R2R_InvitePromptFrame();
+	if (!inviteAction.empty() && Send(inviteAction) == 0)
+		Notice("Answering an invitation needs the Revive launcher. Start Titanfall 2 from it.");
+
 	if (!feed.hold)
 	{
-		// Without the launcher there is no party to show; a short gap (the launcher restarting) changes nothing.
-		const ULONGLONG now = GetTickCount64();
-		if (R2R_GameLinkConnected())
-			feed.lastConnected = now;
 		static const R2RPartyView none;
-		const bool linked = feed.lastConnected != 0 && now - feed.lastConnected < LINK_GRACE_MS;
 		const R2RPartyView& want = linked ? feed.wanted : none;
 
 		// Checked all the time, not only when the launcher sends something: stock code can still empty the structure.

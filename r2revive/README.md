@@ -129,6 +129,20 @@ The party members' EA user ids come from revive-api (`eaUid`); without them (an 
 names in a match are not green. Offsets are for the current game build. Background and addresses:
 `docs/research/stock-party-findings.md` in the workspace repo, section 13.
 
+## The invite prompt (client, Revive mode)
+
+A party invitation the launcher reports shows in the upper right: "<name> invited you to their party", "Hold Y to
+accept, Hold N to dismiss", and a bar that fills in 2.5 seconds while the key is held (orange for Y, grey for N). N
+declines the invitation. Left untouched for 20 seconds the prompt hides itself (a thin bar along its bottom edge drains
+meanwhile); the invitation stays in the launcher until it expires there. `primedev/r2revive/inviteprompt.cpp` picks the newest open invitation (party.cpp passes it the
+launcher's `invites`), times the hold and returns the `accept-invite` or `decline-invite` action, which party.cpp sends;
+a refusal is written into the lobby's chat box. While a prompt shows, the game window's key-down and key-up messages
+for Y and N are taken before the game sees them (Y is a chat key and the lobby's Toggle Progression); typed characters
+still reach an open chat box. Scripts draw it from `R2R_InvitePromptTitle()`, `R2R_InvitePromptKey()`,
+`R2R_InvitePromptProgress()` and `R2R_InvitePromptTimeLeft()`: `ui/revive_invite_prompt.nut` with `resource/ui/menus/revive_invite_prompt.menu` in the
+menus and the lobby (a panel outside the menu stack, like the stock notifications), `client/revive_invite_prompt.gnut`
+on the HUD in a match. Keyboard only for now.
+
 ## Party diagnostics (console commands, client)
 
 `primedev/r2revive/partydiag.cpp`; nothing runs unless a command is typed. `rv_party_dump` prints the engine's party

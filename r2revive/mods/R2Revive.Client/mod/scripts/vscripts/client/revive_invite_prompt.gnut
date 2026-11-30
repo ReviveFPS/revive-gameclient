@@ -1,0 +1,129 @@
+global function ReviveInvitePrompt_ClientInit
+
+// R2Revive: the party invite prompt on the HUD in a match, upper right, the same size and place as the menus' prompt
+// (ui/revive_invite_prompt.nut, which covers the title screen, the main menu and the lobby). R2Revive
+// (primedev/r2revive/inviteprompt.cpp) decides what shows and handles the keys: hold Y for 2.5 seconds to accept, hold
+// N to dismiss (declines the invitation).
+
+const vector RV_PROMPT_ACCEPT_COLOR = <1.0, 0.55, 0.1> // Revive orange
+const vector RV_PROMPT_DECLINE_COLOR = <0.7, 0.7, 0.7>
+const int RV_PROMPT_SORT = 5000
+
+struct
+{
+	array<var> ruis
+	array<var> topos
+	var fillTopo
+	var fillRui
+	var timerTopo
+	var titleRui
+	float x // the box in screen pixels
+	float y
+	float scale
+	float screenWidth
+	float screenHeight
+} file
+
+void function ReviveInvitePrompt_ClientInit()
+{
+	thread RvPrompt_ClientThread()
+}
+
+var function RvPrompt_Box( float x, float y, float w, float h, vector color, float alpha, int sort )
+{
+	var topo = RuiTopology_CreatePlane( < x, y, 0 >, < w, 0, 0 >, < 0, h, 0 >, false )
+	file.topos.append( topo )
+	var rui = RuiCreate( $"ui/basic_image.rpak", topo, RUI_DRAW_HUD, sort )
+	RuiSetFloat3( rui, "basicImageColor", color )
+	RuiSetFloat( rui, "basicImageAlpha", alpha )
+	file.ruis.append( rui )
+	return rui
+}
+
+var function RvPrompt_Text( float x, float y, string text, float size, vector color, int sort )
+{
+	var rui = RuiCreate( $"ui/cockpit_console_text_top_left.rpak", clGlobal.topoFullScreen, RUI_DRAW_HUD, sort )
+	RuiSetFloat2( rui, "msgPos", < x / file.screenWidth, y / file.screenHeight, 0 > )
+	RuiSetString( rui, "msgText", text )
+	RuiSetFloat3( rui, "msgColor", color )
+	RuiSetFloat( rui, "msgFontSize", size * file.scale )
+	RuiSetFloat( rui, "msgAlpha", 1.0 )
+	RuiSetFloat( rui, "thicken", 0.0 )
+	file.ruis.append( rui )
+	return rui
+}
+
+void function RvPrompt_Create( string title )
+{
+	float[2] screen = GetScreenSize() // the CLIENT native returns float[2] (the UI script version returns int[2])
+	file.screenWidth = screen[ 0 ]
+	file.screenHeight = screen[ 1 ]
+	file.scale = file.screenHeight / 1080.0
+	float s = file.scale
+	file.x = file.screenWidth - 480.0 * s
+	file.y = 40.0 * s
+
+	RvPrompt_Box( file.x, file.y, 440.0 * s, 118.0 * s, <0.035, 0.035, 0.04>, 0.97, RV_PROMPT_SORT )
+	RvPrompt_Box( file.x, file.y, 440.0 * s, 3.0 * s, RV_PROMPT_ACCEPT_COLOR, 1.0, RV_PROMPT_SORT + 1 )
+	RvPrompt_Box( file.x + 20.0 * s, file.y + 92.0 * s, 400.0 * s, 8.0 * s, <1.0, 1.0, 1.0>, 0.15, RV_PROMPT_SORT + 1 )
+	file.titleRui = RvPrompt_Text( file.x + 20.0 * s, file.y + 16.0 * s, title, 27.0, <1.0, 1.0, 1.0>, RV_PROMPT_SORT + 2 )
+	RvPrompt_Text( file.x + 20.0 * s, file.y + 52.0 * s, "Hold Y to accept      Hold N to dismiss", 23.0, <0.75, 0.75, 0.75>, RV_PROMPT_SORT + 2 )
+
+	// The fill grows by moving its plane's right edge.
+	file.fillTopo = RuiTopology_CreatePlane( < file.x + 20.0 * s, file.y + 92.0 * s, 0 >, < 0, 0, 0 >, < 0, 8.0 * s, 0 >, false )
+	file.fillRui = RuiCreate( $"ui/basic_image.rpak", file.fillTopo, RUI_DRAW_HUD, RV_PROMPT_SORT + 2 )
+	RuiSetFloat3( file.fillRui, "basicImageColor", RV_PROMPT_ACCEPT_COLOR )
+	RuiSetFloat( file.fillRui, "basicImageAlpha", 1.0 )
+	file.ruis.append( file.fillRui )
+
+	// The 20 seconds the prompt stays up, along the bottom edge; it drains from the right.
+	file.timerTopo = RuiTopology_CreatePlane( < file.x, file.y + 115.0 * s, 0 >, < 440.0 * s, 0, 0 >, < 0, 3.0 * s, 0 >, false )
+	var timerRui = RuiCreate( $"ui/basic_image.rpak", file.timerTopo, RUI_DRAW_HUD, RV_PROMPT_SORT + 1 )
+	RuiSetFloat3( timerRui, "basicImageColor", <1.0, 1.0, 1.0> )
+	RuiSetFloat( timerRui, "basicImageAlpha", 0.45 )
+	file.ruis.append( timerRui )
+}
+
+void function RvPrompt_Destroy()
+{
+	foreach ( var rui in file.ruis )
+		RuiDestroyIfAlive( rui )
+	file.ruis.clear()
+	foreach ( var topo in file.topos )
+		RuiTopology_Destroy( topo )
+	file.topos.clear()
+	if ( file.fillTopo != null )
+		RuiTopology_Destroy( file.fillTopo )
+	file.fillTopo = null
+	file.fillRui = null
+	if ( file.timerTopo != null )
+		RuiTopology_Destroy( file.timerTopo )
+	file.timerTopo = null
+	file.titleRui = null
+}
+
+void function RvPrompt_ClientThread()
+{
+	string shownTitle = ""
+	while ( true )
+	{
+		// The lobby is a menu: the menus' prompt covers it.
+		string title = IsLobby() ? "" : R2R_InvitePromptTitle()
+		if ( title != shownTitle )
+		{
+			RvPrompt_Destroy()
+			if ( title != "" )
+				RvPrompt_Create( title )
+			shownTitle = title
+		}
+		if ( title != "" )
+		{
+			float s = file.scale
+			float progress = R2R_InvitePromptProgress()
+			RuiTopology_UpdatePos( file.fillTopo, < file.x + 20.0 * s, file.y + 92.0 * s, 0 >, < 400.0 * s * progress, 0, 0 >, < 0, 8.0 * s, 0 > )
+			RuiSetFloat3( file.fillRui, "basicImageColor", R2R_InvitePromptKey() == 2 ? RV_PROMPT_DECLINE_COLOR : RV_PROMPT_ACCEPT_COLOR )
+			RuiTopology_UpdatePos( file.timerTopo, < file.x, file.y + 115.0 * s, 0 >, < 440.0 * s * R2R_InvitePromptTimeLeft(), 0, 0 >, < 0, 3.0 * s, 0 > )
+		}
+		WaitFrame()
+	}
+}

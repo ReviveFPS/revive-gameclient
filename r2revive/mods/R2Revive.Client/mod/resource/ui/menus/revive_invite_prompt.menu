@@ -1,0 +1,115 @@
+resource/ui/menus/revive_invite_prompt.menu
+{
+	// R2Revive: the party invite prompt in the menus (ui/revive_invite_prompt.nut). Shown outside the menu stack, like
+	// the stock notifications.menu, in the upper right. A match draws the same prompt on the HUD instead
+	// (client/revive_invite_prompt.gnut, same size and place).
+	menu
+	{
+		ControlName				Frame
+		xpos					r480
+		ypos					40
+		zpos					500
+		wide					440
+		tall					118
+		autoResize				0
+		pinCorner				0
+		visible					0
+		enabled					0
+		PaintBackgroundType		0
+		infocus_bgcolor_override	"0 0 0 0"
+		outoffocus_bgcolor_override	"0 0 0 0"
+
+		PromptBackground
+		{
+			ControlName				RuiPanel
+			xpos					0
+			ypos					0
+			zpos					1
+			wide					440
+			tall					118
+			rui						"ui/basic_image.rpak"
+			visible					1
+		}
+
+		PromptAccent
+		{
+			ControlName				RuiPanel
+			xpos					0
+			ypos					0
+			zpos					2
+			wide					440
+			tall					3
+			rui						"ui/basic_image.rpak"
+			visible					1
+		}
+
+		PromptTitle
+		{
+			ControlName				Label
+			xpos					20
+			ypos					16
+			zpos					3
+			wide					400
+			tall					30
+			labelText				""
+			font					Default_27
+			textAlignment			west
+			allcaps					0
+			visible					1
+			fgcolor_override		"255 255 255 255"
+		}
+
+		PromptHint
+		{
+			ControlName				Label
+			xpos					20
+			ypos					52
+			zpos					3
+			wide					400
+			tall					26
+			labelText				"Hold Y to accept      Hold N to dismiss"
+			font					Default_23
+			textAlignment			west
+			allcaps					0
+			visible					1
+			fgcolor_override		"190 190 190 255"
+		}
+
+		PromptBarBack
+		{
+			ControlName				RuiPanel
+			xpos					20
+			ypos					92
+			zpos					3
+			wide					400
+			tall					8
+			rui						"ui/basic_image.rpak"
+			visible					1
+		}
+
+		PromptBarFill
+		{
+			ControlName				RuiPanel
+			xpos					20
+			ypos					92
+			zpos					4
+			wide					0
+			tall					8
+			rui						"ui/basic_image.rpak"
+			visible					1
+		}
+
+		// The 20 seconds the prompt stays up, along the bottom edge; it drains from the right.
+		PromptTimer
+		{
+			ControlName				RuiPanel
+			xpos					0
+			ypos					115
+			zpos					2
+			wide					440
+			tall					3
+			rui						"ui/basic_image.rpak"
+			visible					1
+		}
+	}
+}
