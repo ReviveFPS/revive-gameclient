@@ -1,7 +1,7 @@
 global function AddReviveInvitePrompt
 
 // R2Revive: the party invite prompt in the menus (the title screen, the main menu and the lobby), upper right. R2Revive
-// (primedev/r2revive/inviteprompt.cpp) decides what shows and handles the keys: hold Y for 2.5 seconds to accept, hold
+// (primedev/r2revive/inviteprompt.cpp) decides what shows and handles the keys: hold Y for 2 seconds to accept, hold
 // N to dismiss (declines the invitation). In a match the HUD draws the same prompt (client/revive_invite_prompt.gnut).
 
 const vector RV_PROMPT_ACCEPT_COLOR = <1.0, 0.55, 0.1> // Revive orange
@@ -59,6 +59,8 @@ void function RvPrompt_Update()
 	string shownTitle = ""
 	while ( true )
 	{
+		// Party presence: members count as there to play only once in multiplayer (the lobby or a match).
+		R2R_LinkSetPlaying( IsConnected() )
 		string title = R2R_InvitePromptTitle()
 		if ( title == "" || !RvPrompt_ShowInMenus() )
 		{

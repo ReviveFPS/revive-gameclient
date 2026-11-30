@@ -15,6 +15,8 @@ std::string R2R_GameLinkSocial(int& version);
 // Asks the launcher to do one action ({"kind":...}, one line of JSON). Returns its id, or 0 when not connected. The
 // answer comes through R2R_GameLinkNextResult, not to the scripts.
 int R2R_GameLinkSend(const std::string& actionJson);
+// Asks the launcher to come forward on its Party page. False when not connected.
+bool R2R_GameLinkShowParty();
 
 struct R2RGameLinkResult
 {

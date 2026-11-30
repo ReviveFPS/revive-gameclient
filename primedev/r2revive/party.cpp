@@ -9,11 +9,15 @@
 #include "tier1/convar.h"
 
 #include <rapidjson/document.h>
+#include <rapidjson/stringbuffer.h>
+#include <rapidjson/writer.h>
 
 #include <algorithm>
 #include <cstring>
 #include <ctime>
 #include <deque>
+#include <map>
+#include <mutex>
 #include <set>
 #include <string>
 #include <unordered_set>
@@ -74,9 +78,28 @@ namespace
 		std::deque<std::string> seenOrder;
 		std::deque<ChatLine> lines; // waiting for the lobby's chat box
 		std::set<int> actions; // sent to the launcher, answer pending
+		std::map<int, std::string> confirmations; // action id -> what to write in the chat box when it worked
 	};
 
 	Feed g_feed;
+
+	// Party members a click in the row can offer as friends (not you, not a friend yet), by the uid the
+	// row holds, and the click waiting for the menus. The click arrives in an OriginSDK hook (any thread): own lock.
+	enum class Relation
+	{
+		None,
+		Outgoing, // you sent them a request
+		Incoming, // they sent you one
+	};
+	struct ClickTarget
+	{
+		std::string id;
+		std::string name;
+		Relation relation = Relation::None;
+	};
+	std::mutex g_clickMutex;
+	std::map<uint64_t, ClickTarget> g_clickTargets;
+	ClickTarget g_clicked; // id empty: none waiting
 	bool g_ready = false;
 	void (*g_clientPartyUpdated)() = nullptr;
 	FnCommandCallback_t o_party_leave = nullptr;
@@ -286,6 +309,33 @@ namespace
 			o_ShowUserInfo(hardware, uid);
 	}
 
+	// OriginSDK.dll's OriginShowFriendsProfileUISync, which engine.dll calls when a name in the party row is clicked (or
+	// View Profile is chosen; a single left click): it opens the EA app's profile overlay. In Revive mode a click on a
+	// member who is not a friend yet asks "Add <name> as a friend?" in the menus
+	// (ui/revive_party_friend.nut takes it with R2R_PartyTakeFriendClick); any other name does nothing. The arguments
+	// are passed through untouched in EA mode; their exact types do not matter here (four register arguments on x64).
+	// The clicked player's uid is one of them, so each is looked up. May run on an engine worker thread: only the click
+	// state, which has its own lock, is touched.
+	int32_t(__fastcall* o_OriginShowFriendsProfileUISync)(uint64_t, uint64_t, uint64_t, uint64_t) = nullptr;
+	int32_t __fastcall h_OriginShowFriendsProfileUISync(uint64_t a, uint64_t b, uint64_t c, uint64_t d)
+	{
+		if (!ReviveMode())
+			return o_OriginShowFriendsProfileUISync(a, b, c, d);
+		std::lock_guard<std::mutex> lock(g_clickMutex);
+		for (uint64_t arg : {a, b, c, d})
+		{
+			auto it = g_clickTargets.find(arg);
+			if (arg != 0 && it != g_clickTargets.end())
+			{
+				g_clicked = it->second;
+				spdlog::info("[R2Revive] party: {} clicked, asking to add them as a friend", g_clicked.name);
+				return 0; // ORIGIN_SUCCESS
+			}
+		}
+		spdlog::info("[R2Revive] party: a name was clicked (you or a friend): nothing to do");
+		return 0;
+	}
+
 	void(__fastcall* o_PartyFrame)() = nullptr;
 	void __fastcall h_PartyFrame()
 	{
@@ -306,6 +356,21 @@ namespace
 		const rapidjson::Value* state = Member(&doc, "state");
 		const rapidjson::Value* party = Member(state, "party");
 		const rapidjson::Value* members = Member(party, "members");
+
+		// Revive friends and open friend requests: friends in the row's friend colour, the rest can be added by a click.
+		auto idsOf = [](const rapidjson::Value* list)
+		{
+			std::set<std::string> ids;
+			if (list && list->IsArray())
+				for (const rapidjson::Value& entry : list->GetArray())
+					ids.insert(Text(&entry, "id"));
+			return ids;
+		};
+		const std::set<std::string> friends = idsOf(Member(state, "friends"));
+		const std::set<std::string> requestsOut = idsOf(Member(Member(state, "requests"), "outgoing"));
+		const std::set<std::string> requestsIn = idsOf(Member(Member(state, "requests"), "incoming"));
+		std::map<uint64_t, ClickTarget> clickTargets;
+
 		if (members && members->IsArray())
 		{
 			const std::string me = Text(Member(state, "me"), "id");
@@ -319,10 +384,23 @@ namespace
 				R2RPartyMember member;
 				member.name = Text(&entry, "name");
 				member.me = !id.empty() && id == me;
-				member.away = Text(Member(&entry, "presence"), "status") == "offline";
+				// Only members in multiplayer (the launcher reports it from the game: R2R_LinkSetPlaying) are there to
+				// play; the others (launcher only, game on the main menu, offline) are drawn greyed.
+				const std::string status = Text(Member(&entry, "presence"), "status");
+				member.away = !member.me && status != "in_game" && status != "on_server";
 				member.uid = strtoull(Text(&entry, "eaUid").c_str(), nullptr, 10);
 				if (member.uid == 0)
 					member.uid = member.me && myUid != 0 ? myUid : StandInUid(id);
+				member.id = id;
+				member.isFriend = friends.count(id) > 0;
+				// Clickable: every member who is not a friend yet, in multiplayer or not (greyed).
+				if (!member.me && !member.isFriend && !id.empty())
+					clickTargets[member.uid] = {
+						id,
+						member.name,
+						requestsOut.count(id)  ? Relation::Outgoing
+						: requestsIn.count(id) ? Relation::Incoming
+											   : Relation::None};
 				if (id == leader)
 					view.leader = static_cast<int>(view.members.size());
 				view.members.push_back(std::move(member));
@@ -331,6 +409,10 @@ namespace
 			view.numSlots = std::max<int>(size && size->IsInt() ? size->GetInt() : 0, static_cast<int>(view.members.size()));
 		}
 		g_feed.wanted = std::move(view);
+		{
+			std::lock_guard<std::mutex> lock(g_clickMutex);
+			g_clickTargets = std::move(clickTargets);
+		}
 
 		// Invitations for the invite prompt (inviteprompt.cpp).
 		std::vector<R2RInvite> invites;
@@ -485,7 +567,9 @@ void R2R_EnginePartyWrite(const R2RPartyView& view)
 			u.hardware = HARDWARE_PC;
 			CopyString(u.uidText, sizeof(u.uidText), std::to_string(from.uid).c_str());
 			u.isMe = from.me ? 1 : 0;
-			u.isFriend = from.me || from.away ? 0 : 1; // friendColor, as the stock row drew party members; away ones in awayColor
+			// The stock row's colours (panels/chatroom.res): friendColor (blue) for Revive friends, defaultColor (light grey) for
+			// other members, meColor (orange) for you, awayColor (grey) for members not in multiplayer, over the rest.
+			u.isFriend = from.isFriend && !from.me && !from.away ? 1 : 0;
 			u.role = 2;
 			u.uid = from.uid;
 			e.sortedUsers[row] = &u;
@@ -523,7 +607,8 @@ bool R2R_EnginePartyMatches(const R2RPartyView& view)
 			const R2RPartyMember& inRow = view.members[order[i]];
 			same = m.present == 1 && m.uid == view.members[i].uid && !strncmp(m.name, view.members[i].name.c_str(), 0xff) &&
 				   e.sortedUsers[i] == &u && u.present == 1 && u.uid == inRow.uid && u.away == (inRow.away ? 1u : 0u) &&
-				   u.isMe == (inRow.me ? 1 : 0) && !strncmp(u.name, inRow.name.c_str(), sizeof(u.name) - 1);
+				   u.isMe == (inRow.me ? 1 : 0) && u.isFriend == (inRow.isFriend && !inRow.me && !inRow.away ? 1 : 0) &&
+				   !strncmp(u.name, inRow.name.c_str(), sizeof(u.name) - 1);
 		}
 	}
 	ReleaseSRWLockShared(e.lock);
@@ -568,8 +653,16 @@ void R2R_PartyFrame()
 	R2RGameLinkResult result;
 	while (R2R_GameLinkNextResult(result))
 	{
-		if (feed.actions.erase(result.id) > 0 && !result.ok)
-			Notice(result.error.empty() ? "That did not work. Try again." : result.error);
+		auto confirmation = feed.confirmations.find(result.id);
+		if (feed.actions.erase(result.id) > 0)
+		{
+			if (!result.ok)
+				Notice(result.error.empty() ? "That did not work. Try again." : result.error);
+			else if (confirmation != feed.confirmations.end())
+				Notice(confirmation->second);
+		}
+		if (confirmation != feed.confirmations.end())
+			feed.confirmations.erase(confirmation);
 	}
 
 	if (R2R_GameLinkSocialVersion() != feed.socialVersion)
@@ -653,6 +746,71 @@ ADD_SQFUNC(
 	return SQRESULT_NULL;
 }
 
+// string function R2R_PartyTakeFriendClick()
+ADD_SQFUNC(
+	"string",
+	R2R_PartyTakeFriendClick,
+	"",
+	"The party member just clicked in the lobby's party row who is not a friend yet, as JSON ({id, name, relation: "
+	"\"none\" | \"outgoing\" | \"incoming\"}), once; an empty string when there is none",
+	ScriptContext::UI)
+{
+	ClickTarget clicked;
+	{
+		std::lock_guard<std::mutex> lock(g_clickMutex);
+		clicked = std::move(g_clicked);
+		g_clicked = ClickTarget();
+	}
+	std::string json;
+	if (!clicked.id.empty())
+	{
+		rapidjson::StringBuffer buffer;
+		rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+		writer.StartObject();
+		writer.Key("id");
+		writer.String(clicked.id.c_str());
+		writer.Key("name");
+		writer.String(clicked.name.c_str());
+		writer.Key("relation");
+		writer.String(clicked.relation == Relation::Outgoing ? "outgoing" : clicked.relation == Relation::Incoming ? "incoming" : "none");
+		writer.EndObject();
+		json = buffer.GetString();
+	}
+	g_pSquirrel[context]->pushstring(sqvm, json.c_str(), static_cast<int>(json.size()));
+	return SQRESULT_NOTNULL;
+}
+
+// void function R2R_PartyAddFriend( string playerId, string name, bool accepting )
+ADD_SQFUNC(
+	"void",
+	R2R_PartyAddFriend,
+	"string playerId, string name, bool accepting",
+	"Sends a party member a friend request (or accepts theirs) through the launcher; the result is written into the "
+	"lobby's chat box.",
+	ScriptContext::UI)
+{
+	const std::string playerId = g_pSquirrel[context]->getstring(sqvm, 1);
+	const std::string name = g_pSquirrel[context]->getstring(sqvm, 2);
+	const bool accepting = g_pSquirrel[context]->getbool(sqvm, 3);
+	if (!ReviveMode() || playerId.empty())
+		return SQRESULT_NULL;
+	rapidjson::StringBuffer buffer;
+	rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+	writer.StartObject();
+	writer.Key("kind");
+	writer.String("add-friend");
+	writer.Key("playerId");
+	writer.String(playerId.c_str());
+	writer.EndObject();
+	const int id = Send(buffer.GetString());
+	if (id == 0)
+		Notice("Adding friends needs the Revive launcher. Start Titanfall 2 from it.");
+	else
+		g_feed.confirmations[id] =
+			accepting ? fmt::format("You and {} are now friends.", name) : fmt::format("Friend request sent to {}.", name);
+	return SQRESULT_NULL;
+}
+
 ON_DLL_LOAD_CLIENT_RELIESON("engine.dll", R2ReviveParty, ConCommand, (CModule module))
 {
 	o_PartyFrame = module.Offset(RVA_PARTY_FRAME).RCast<decltype(o_PartyFrame)>();
@@ -660,6 +818,15 @@ ON_DLL_LOAD_CLIENT_RELIESON("engine.dll", R2ReviveParty, ConCommand, (CModule mo
 
 	o_NetworkChatSend = module.Offset(RVA_NETWORK_CHAT_SEND).RCast<decltype(o_NetworkChatSend)>();
 	HookAttach(&(PVOID&)o_NetworkChatSend, (PVOID)h_NetworkChatSend);
+
+	// engine.dll imports OriginSDK.dll, so it is loaded by now.
+	if (HMODULE origin = GetModuleHandleA("OriginSDK.dll"))
+		o_OriginShowFriendsProfileUISync =
+			reinterpret_cast<decltype(o_OriginShowFriendsProfileUISync)>(GetProcAddress(origin, "OriginShowFriendsProfileUISync"));
+	if (o_OriginShowFriendsProfileUISync)
+		HookAttach(&(PVOID&)o_OriginShowFriendsProfileUISync, (PVOID)h_OriginShowFriendsProfileUISync);
+	else
+		spdlog::warn("[R2Revive] party: OriginShowFriendsProfileUISync not found, a clicked name opens the EA profile");
 
 	g_ready = true;
 }

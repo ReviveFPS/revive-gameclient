@@ -24,6 +24,13 @@
 			}
 		},
 		{
+			"Path": "ui/revive_party_friend.nut",
+			"RunOn": "UI",
+			"UICallback": {
+				"After": "InitRevivePartyFriend"
+			}
+		},
+		{
 			"Path": "client/revive_invite_prompt.gnut",
 			"RunOn": "CLIENT && MP",
 			"ClientCallback": {

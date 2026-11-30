@@ -70,6 +70,16 @@ use `R2R_LinkConnected()`, `R2R_LinkSocialVersion()`, `R2R_LinkSocial()` (JSON),
 id) and `R2R_LinkNextResult()`; the protocol is described in revive-platform `apps/launcher/src/main/gamelink.ts`.
 Native code uses the `R2R_GameLink` functions in `gamelink.h`; the answers to its actions go back to it, not to the
 scripts.
+The game also tells the launcher whether the player is in multiplayer (`R2R_LinkSetPlaying( bool )`, called by
+`ui/revive_invite_prompt.nut` with `IsConnected()`, link version 2). The launcher reports "in game" to friends and
+the party only then, and the lobby panel draws party members who are not in multiplayer greyed (party.cpp).
+Party row colours in Revive mode are the stock ones (`panels/chatroom.res`): you orange, Revive friends blue
+(friendColor), other members light grey (defaultColor), members not in multiplayer grey (awayColor, over the rest). A
+single left click on a name (engine.dll calls OriginSDK.dll's `OriginShowFriendsProfileUISync`, hooked in party.cpp)
+opens the EA app's profile in EA mode only; in Revive mode a member who is not a friend yet asks "Add <name> as a friend?"
+(`ui/revive_party_friend.nut`, natives `R2R_PartyTakeFriendClick` and `R2R_PartyAddFriend`, sent as the launcher
+action `add-friend`) and any other name does nothing. `R2R_GameLinkShowParty` (link version 3: the launcher comes
+forward on its Party page) is kept but unused: it took the game out of fullscreen.
 
 `mods\R2Revive.Client\` holds Revive's menus. For now it sits on top of Northstar.Client (load priority 1, so its
 files win). It replaces these Northstar 1.31.14 files with copies whose changes are marked `// R2Revive`:
@@ -132,9 +142,9 @@ names in a match are not green. Offsets are for the current game build. Backgrou
 ## The invite prompt (client, Revive mode)
 
 A party invitation the launcher reports shows in the upper right: "<name> invited you to their party", "Hold Y to
-accept, Hold N to dismiss", and a bar that fills in 2.5 seconds while the key is held (orange for Y, grey for N). N
-declines the invitation. Left untouched for 20 seconds the prompt hides itself (a thin bar along its bottom edge drains
-meanwhile); the invitation stays in the launcher until it expires there. `primedev/r2revive/inviteprompt.cpp` picks the newest open invitation (party.cpp passes it the
+accept, Hold N to dismiss", and a bar that fills in 2 seconds while the key is held (orange for Y, grey for N). N
+declines the invitation. Left untouched for 20 seconds the prompt declines the invitation (a thin bar along its bottom edge
+drains meanwhile); outside the game an invitation waits in the launcher until answered or expired (5 minutes, api). `primedev/r2revive/inviteprompt.cpp` picks the newest open invitation (party.cpp passes it the
 launcher's `invites`), times the hold and returns the `accept-invite` or `decline-invite` action, which party.cpp sends;
 a refusal is written into the lobby's chat box. While a prompt shows, the game window's key-down and key-up messages
 for Y and N are taken before the game sees them (Y is a chat key and the lobby's Toggle Progression); typed characters

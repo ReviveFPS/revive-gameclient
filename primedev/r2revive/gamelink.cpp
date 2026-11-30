@@ -17,7 +17,9 @@
 // its name and a key in RV_PIPE and RV_PIPE_KEY; both are read once and removed from the environment, and neither is
 // logged. One background thread owns the pipe (overlapped reads and writes, so a waiting read never blocks a write),
 // reconnects every two seconds while the launcher is away, and speaks newline-delimited JSON:
-//   game -> launcher  {"type":"hello","key","version":1}, then {"type":"action","id","action":{kind,...}}
+//   game -> launcher  {"type":"hello","key","version":3}, then {"type":"action","id","action":{kind,...}} and
+//                     {"type":"status","playing"} (in multiplayer or not; after hello and on every change)
+//                     {"type":"show","page":"party"} (bring the launcher forward on its Party page)
 //   launcher -> game  {"type":"social","connection","state","chat"} (friends and party), {"type":"result","id","ok","error"?}
 // The game never holds the Revive session; the launcher runs each action through the api.
 // Scripts (UI and client VMs) use R2R_LinkConnected, R2R_LinkSocialVersion, R2R_LinkSocial, R2R_LinkAction and
@@ -26,7 +28,7 @@
 
 namespace
 {
-	constexpr int LINK_VERSION = 1;
+	constexpr int LINK_VERSION = 3; // 2: sends {"type":"status","playing"}; 3: {"type":"show","page"}
 	constexpr size_t MAX_INBOX = 1024 * 1024; // one social message holds up to 200 friends: tens of KB
 	constexpr size_t MAX_RESULTS = 64;
 	constexpr DWORD RETRY_MS = 2000;
@@ -35,6 +37,8 @@ namespace
 	{
 		std::mutex mutex;
 		bool connected = false;
+		DWORD launcherPid = 0; // the pipe's server: the launcher's main process, which owns its window
+		bool playing = false; // in multiplayer (the lobby or a match), told to the launcher for presence
 		std::string social; // the latest {"type":"social",...} line
 		int socialVersion = 0;
 		std::deque<std::string> results; // answers to the scripts' actions
@@ -113,6 +117,11 @@ namespace
 		}
 	}
 
+	std::string StatusLine(bool playing)
+	{
+		return fmt::format("{{\"type\":\"status\",\"playing\":{}}}", playing ? "true" : "false");
+	}
+
 	// Writes one line and waits for it (the read stays pending on its own event).
 	bool WriteLine(HANDLE pipe, const std::string& line, HANDLE event)
 	{
@@ -138,7 +147,11 @@ namespace
 		{
 			std::lock_guard<std::mutex> lock(link.mutex);
 			link.connected = true;
+			ULONG pid = 0;
+			link.launcherPid = GetNamedPipeServerProcessId(pipe, &pid) ? pid : 0;
 			link.outbox.clear(); // actions queued while away would answer to nobody
+			link.outbox.push_back(StatusLine(link.playing));
+			SetEvent(link.wake);
 		}
 
 		std::string inbox;
@@ -300,6 +313,21 @@ int R2R_GameLinkSend(const std::string& actionJson)
 	return QueueAction(actionJson, true);
 }
 
+bool R2R_GameLinkShowParty()
+{
+	Link& link = L();
+	std::lock_guard<std::mutex> lock(link.mutex);
+	if (!link.connected || !link.wake)
+		return false;
+	// Windows lets only the program in front give the foreground away: without this the launcher can restore a minimized
+	// window but not bring an open one in front of the game. Works while the game is the foreground program (a click).
+	if (link.launcherPid)
+		AllowSetForegroundWindow(link.launcherPid);
+	link.outbox.push_back("{\"type\":\"show\",\"page\":\"party\"}");
+	SetEvent(link.wake);
+	return true;
+}
+
 bool R2R_GameLinkNextResult(R2RGameLinkResult& result)
 {
 	Link& link = L();
@@ -355,6 +383,30 @@ ADD_SQFUNC(
 	}
 	g_pSquirrel[context]->pushstring(sqvm, social.c_str(), static_cast<int>(social.size()));
 	return SQRESULT_NOTNULL;
+}
+
+// void function R2R_LinkSetPlaying( bool playing )
+ADD_SQFUNC(
+	"void",
+	R2R_LinkSetPlaying,
+	"bool playing",
+	"Tells the launcher whether the player is in multiplayer (the lobby or a match): party members who are not show as "
+	"away. Sent only when it changes, and again after a reconnect",
+	ScriptContext::UI)
+{
+	const bool playing = g_pSquirrel[context]->getbool(sqvm, 1);
+	Link& link = L();
+	std::lock_guard<std::mutex> lock(link.mutex);
+	if (playing != link.playing)
+	{
+		link.playing = playing;
+		if (link.connected && link.wake)
+		{
+			link.outbox.push_back(StatusLine(playing));
+			SetEvent(link.wake);
+		}
+	}
+	return SQRESULT_NULL;
 }
 
 // int function R2R_LinkAction( string actionJson )

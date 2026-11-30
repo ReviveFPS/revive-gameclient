@@ -140,6 +140,8 @@ struct R2RPartyMember
 	uint64_t uid = 0; // the EA user id
 	bool me = false;
 	bool away = false;
+	std::string id; // the Revive player id
+	bool isFriend = false; // a Revive friend: drawn in friendColor (the stock row's friend blue)
 
 	bool operator==(const R2RPartyMember&) const = default;
 };

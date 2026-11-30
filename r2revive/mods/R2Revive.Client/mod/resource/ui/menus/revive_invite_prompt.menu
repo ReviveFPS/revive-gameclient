@@ -6,11 +6,11 @@ resource/ui/menus/revive_invite_prompt.menu
 	menu
 	{
 		ControlName				Frame
-		xpos					r480
-		ypos					40
+		xpos					r384
+		ypos					32
 		zpos					500
-		wide					440
-		tall					118
+		wide					352
+		tall					94
 		autoResize				0
 		pinCorner				0
 		visible					0
@@ -25,8 +25,8 @@ resource/ui/menus/revive_invite_prompt.menu
 			xpos					0
 			ypos					0
 			zpos					1
-			wide					440
-			tall					118
+			wide					352
+			tall					94
 			rui						"ui/basic_image.rpak"
 			visible					1
 		}
@@ -37,8 +37,8 @@ resource/ui/menus/revive_invite_prompt.menu
 			xpos					0
 			ypos					0
 			zpos					2
-			wide					440
-			tall					3
+			wide					352
+			tall					2
 			rui						"ui/basic_image.rpak"
 			visible					1
 		}
@@ -46,13 +46,13 @@ resource/ui/menus/revive_invite_prompt.menu
 		PromptTitle
 		{
 			ControlName				Label
-			xpos					20
-			ypos					16
+			xpos					16
+			ypos					13
 			zpos					3
-			wide					400
-			tall					30
+			wide					320
+			tall					24
 			labelText				""
-			font					Default_27
+			font					Default_22
 			textAlignment			west
 			allcaps					0
 			visible					1
@@ -62,13 +62,13 @@ resource/ui/menus/revive_invite_prompt.menu
 		PromptHint
 		{
 			ControlName				Label
-			xpos					20
-			ypos					52
+			xpos					16
+			ypos					42
 			zpos					3
-			wide					400
-			tall					26
+			wide					320
+			tall					21
 			labelText				"Hold Y to accept      Hold N to dismiss"
-			font					Default_23
+			font					Default_19
 			textAlignment			west
 			allcaps					0
 			visible					1
@@ -78,11 +78,11 @@ resource/ui/menus/revive_invite_prompt.menu
 		PromptBarBack
 		{
 			ControlName				RuiPanel
-			xpos					20
-			ypos					92
+			xpos					16
+			ypos					74
 			zpos					3
-			wide					400
-			tall					8
+			wide					320
+			tall					6
 			rui						"ui/basic_image.rpak"
 			visible					1
 		}
@@ -90,11 +90,11 @@ resource/ui/menus/revive_invite_prompt.menu
 		PromptBarFill
 		{
 			ControlName				RuiPanel
-			xpos					20
-			ypos					92
+			xpos					16
+			ypos					74
 			zpos					4
 			wide					0
-			tall					8
+			tall					6
 			rui						"ui/basic_image.rpak"
 			visible					1
 		}
@@ -104,10 +104,10 @@ resource/ui/menus/revive_invite_prompt.menu
 		{
 			ControlName				RuiPanel
 			xpos					0
-			ypos					115
+			ypos					92
 			zpos					2
-			wide					440
-			tall					3
+			wide					352
+			tall					2
 			rui						"ui/basic_image.rpak"
 			visible					1
 		}

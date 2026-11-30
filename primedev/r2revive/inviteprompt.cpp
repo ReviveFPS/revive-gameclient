@@ -16,13 +16,13 @@
 // Keys: Y and N are fixed (decided 2026-11-26). Y is a chat key for many players (`say` or `say_team`) and the lobby's
 // Toggle Progression footer, so while a prompt shows the game window's key-down and key-up messages for Y and N are
 // taken here and never reach the game. Typed characters (WM_CHAR) still pass, so typing a y or n in an open chat box
-// still works; only a 2.5-second hold acts. The window procedure is subclassed once the window exists and checked
+// still works; only a 2-second hold acts. The window procedure is subclassed once the window exists and checked
 // again every second, in case the game puts its own back.
 
 namespace
 {
-	constexpr ULONGLONG HOLD_MS = 2500;
-	constexpr ULONGLONG SHOW_MS = 20000; // an untouched prompt hides itself after this (the invitation stays in the launcher)
+	constexpr ULONGLONG HOLD_MS = 2000;
+	constexpr ULONGLONG SHOW_MS = 20000; // an untouched prompt declines its invitation after this
 
 	enum Key : int
 	{
@@ -216,12 +216,15 @@ std::string R2R_InvitePromptFrame()
 
 	std::lock_guard<std::mutex> lock(g_prompt.mutex);
 	ChooseShown(g_prompt); // an invitation may have expired
-	// Untouched for SHOW_MS: hide it (a hold in progress may still finish).
+	// Untouched for SHOW_MS: decline it, so the inviter is not left waiting on a player who did not answer (a hold in
+	// progress may still finish). Outside the game the invitation stays in the launcher until it expires there.
 	if (!g_prompt.shown.id.empty() && g_prompt.key == KEY_NONE && TimeLeftMs(g_prompt) == 0)
 	{
-		spdlog::info("[R2Revive] invite prompt: timed out, hidden (the invitation is still in the launcher)");
-		g_prompt.handled.insert(g_prompt.shown.id);
+		const std::string id = g_prompt.shown.id;
+		g_prompt.handled.insert(id);
 		ChooseShown(g_prompt);
+		spdlog::info("[R2Revive] invite prompt: timed out, declining the invitation");
+		return fmt::format("{{\"kind\":\"decline-invite\",\"inviteId\":\"{}\"}}", id);
 	}
 	if (g_prompt.key == KEY_NONE || g_prompt.shown.id.empty())
 		return {};
@@ -285,7 +288,7 @@ ADD_SQFUNC(
 	"float",
 	R2R_InvitePromptProgress,
 	"",
-	"How far the held key is on the invite prompt, 0 to 1 (2.5 seconds to complete)",
+	"How far the held key is on the invite prompt, 0 to 1 (2 seconds to complete)",
 	ScriptContext::UI | ScriptContext::CLIENT)
 {
 	float progress = 0.0f;

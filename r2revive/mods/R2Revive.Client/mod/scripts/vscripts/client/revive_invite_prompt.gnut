@@ -2,7 +2,7 @@ global function ReviveInvitePrompt_ClientInit
 
 // R2Revive: the party invite prompt on the HUD in a match, upper right, the same size and place as the menus' prompt
 // (ui/revive_invite_prompt.nut, which covers the title screen, the main menu and the lobby). R2Revive
-// (primedev/r2revive/inviteprompt.cpp) decides what shows and handles the keys: hold Y for 2.5 seconds to accept, hold
+// (primedev/r2revive/inviteprompt.cpp) decides what shows and handles the keys: hold Y for 2 seconds to accept, hold
 // N to dismiss (declines the invitation).
 
 const vector RV_PROMPT_ACCEPT_COLOR = <1.0, 0.55, 0.1> // Revive orange
@@ -58,7 +58,7 @@ void function RvPrompt_Create( string title )
 	float[2] screen = GetScreenSize() // the CLIENT native returns float[2] (the UI script version returns int[2])
 	file.screenWidth = screen[ 0 ]
 	file.screenHeight = screen[ 1 ]
-	file.scale = file.screenHeight / 1080.0
+	file.scale = file.screenHeight / 1080.0 * 0.8 // the layout is 1080p numbers drawn at 80% (the menus' .menu uses the 80% numbers)
 	float s = file.scale
 	file.x = file.screenWidth - 480.0 * s
 	file.y = 40.0 * s
