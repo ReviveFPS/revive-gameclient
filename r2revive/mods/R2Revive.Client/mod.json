@@ -38,6 +38,17 @@
 			}
 		},
 		{
+			"Path": "client/revive_party_scene.gnut",
+			"RunOn": "CLIENT && MP"
+		},
+		{
+			"Path": "ui/revive_party_scene.nut",
+			"RunOn": "UI",
+			"UICallback": {
+				"After": "InitRevivePartySceneUI"
+			}
+		},
+		{
 			"Path": "ui/menu_revive_max_fps.nut",
 			"RunOn": "UI",
 			"UICallback": {

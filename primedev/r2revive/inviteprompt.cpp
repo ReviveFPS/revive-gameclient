@@ -4,6 +4,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <atomic>
 #include <map>
 #include <mutex>
 #include <set>
@@ -43,6 +44,20 @@ namespace
 	};
 
 	Prompt g_prompt;
+
+	// PROTOTYPE (party line-up spike, 2026-11-30): the lobby scene's camera adjust mode (R2Revive.Client
+	// client/revive_party_scene.gnut, RvPartyScene_CamMode) flies the menu camera with these keys. While it is on, their
+	// key messages never reach the game, so Space does not click the focused button and the arrows do not move the menu.
+	std::atomic<bool> g_sceneCamCapture = false;
+	constexpr int SCENE_CAM_KEYS[] = {'W', 'S', 'A', 'D', VK_SPACE, 'C', VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_SHIFT, VK_F5, VK_F6, '1', '2', '3', '4', '5', '6', VK_RETURN};
+
+	bool SceneCamKey(WPARAM vk)
+	{
+		for (int key : SCENE_CAM_KEYS)
+			if (static_cast<WPARAM>(key) == vk && key != VK_SHIFT)
+				return true;
+		return false;
+	}
 
 	HWND g_window = nullptr;
 	WNDPROC g_previousProc = nullptr;
@@ -137,6 +152,8 @@ namespace
 				KeyDown(key);
 			return 0;
 		}
+		if (g_sceneCamCapture && (msg == WM_KEYDOWN || msg == WM_KEYUP) && SceneCamKey(wParam))
+			return 0;
 		if (msg == WM_KILLFOCUS || (msg == WM_ACTIVATEAPP && !wParam))
 			CancelHold();
 		return g_unicode ? CallWindowProcW(g_previousProc, hwnd, msg, wParam, lParam)
@@ -315,5 +332,38 @@ ADD_SQFUNC(
 		left = static_cast<float>(TimeLeftMs(g_prompt)) / static_cast<float>(SHOW_MS);
 	}
 	g_pSquirrel[context]->pushfloat(sqvm, left);
+	return SQRESULT_NOTNULL;
+}
+
+// void function R2R_SceneCamCapture( bool capture )
+ADD_SQFUNC(
+	"void",
+	R2R_SceneCamCapture,
+	"bool capture",
+	"PROTOTYPE: while on, W A S D Space C and the arrow keys are kept from the game (the lobby scene's camera adjust mode)",
+	ScriptContext::UI | ScriptContext::CLIENT)
+{
+	g_sceneCamCapture = g_pSquirrel[context]->getbool(sqvm, 1);
+	HookWindow();
+	return SQRESULT_NULL;
+}
+
+// int function R2R_SceneCamKeys()
+ADD_SQFUNC(
+	"int",
+	R2R_SceneCamKeys,
+	"",
+	"PROTOTYPE: the camera keys held now, one bit each in this order: W S A D Space C Up Down Left Right Shift F5 F6 1 2 3 4 5 6 Enter (0 when the "
+	"game window is not in front)",
+	ScriptContext::UI | ScriptContext::CLIENT)
+{
+	int bits = 0;
+	if (g_window && GetForegroundWindow() == g_window)
+	{
+		for (int i = 0; i < static_cast<int>(std::size(SCENE_CAM_KEYS)); i++)
+			if (GetAsyncKeyState(SCENE_CAM_KEYS[i]) & 0x8000)
+				bits |= 1 << i;
+	}
+	g_pSquirrel[context]->pushinteger(sqvm, bits);
 	return SQRESULT_NOTNULL;
 }

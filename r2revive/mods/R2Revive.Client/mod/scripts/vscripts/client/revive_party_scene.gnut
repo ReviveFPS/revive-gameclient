@@ -1,0 +1,777 @@
+global function RvPartyScene_Show
+global function RvPartyScene_Cam
+global function RvPartyScene_Spacing
+global function RvPartyScene_Hide
+global function RvPartyScene_CamMode
+global function RvPartyScene_CamSave
+global function RvPartyScene_OnLobbyView
+
+// Camera mode (place the camera by hand, then save it for this party size):
+//   script_client RvPartyScene_CamMode()     on/off. W S forward/back, A D left/right, Space up, C down,
+//                                            Up/Down arrows tilt down/up, Left/Right arrows turn; hold Shift for faster
+//   script_client RvPartyScene_CamSave()     keeps the camera for the party size on show and prints an RvScene_SetPose
+//                                            line (send it over to make it the default)
+// While camera mode is on those keys do nothing else in the game (R2Revive keeps them from the menus).
+
+// R2Revive PROTOTYPE (party line-up spike, 2026-11-30): the lobby's 3D scene as a party line-up. Pilots stand in a row
+// at equal spacing with you in the middle (left of the middle gap when the party is even), each with a titan behind,
+// and the camera pulls back further the bigger the party. The other members are faked from YOUR other loadouts (the
+// first pilot and titan loadouts that are not your selected ones). Console only, a framing test, not the feature:
+//   script_client RvPartyScene_Show( 4 )                      a party of 4 (1 = stock view, up to 6)
+//   script_client RvPartyScene_Cam( 2.1, -90, 45, 50, 0 )     this size's camera: distance x, sideways, up, fov, extra tilt
+//   script_client RvPartyScene_Spacing( 64, 130, 4, 25 )      this size's pilot/titan spacing and arc (rebuilds)
+//   script_client RvPartyScene_Hide()
+// Cam and Spacing change the size on screen now and print every value, to copy into RvScene_InitLayouts. Sideways:
+// minus moves the group right on screen. Arc pushes the outer pilots/titans back (units x slot squared), so the line
+// bends toward the middle. Models stay on every menu until hidden; a menu change puts the stock camera back.
+
+const float RV_SCENE_STOCK_FOV = 50.0 // sh_menu_models.gnut DEFAULT_FOV and the DEFAULT presentation's DoF
+const float RV_SCENE_STOCK_DOF_FAR_START = 200.0
+const float RV_SCENE_STOCK_DOF_FAR_END = 300.0
+const float RV_SCENE_MOVE_TIME = 0.6
+const int RV_SCENE_MAX_MEMBERS = 6
+
+struct RvSceneModel
+{
+	entity body
+	array<entity> parts
+}
+
+struct RvSceneLayout
+{
+	float distanceScale = 1.0 // camera distance to your pilot, times the stock distance
+	float lateral = 0.0 // camera sideways (units), on top of centring on the group; minus = group further right
+	float up = 0.0 // camera lift (units); it tilts down by itself to keep aiming at the row (fixes floating pilots)
+	float fov = 50.0
+	float pitch = 0.0 // extra tilt (degrees, plus = down) on top of the automatic one
+	float pilotSpacing = 64.0
+	float titanSpacing = 130.0
+	float pilotArc = 4.0
+	float titanArc = 25.0
+
+	// A camera placed by hand in camera mode (RvPartyScene_CamSave); when set it replaces the values above. Kept in the
+	// stock camera target's own frame so the stock scene's drift still applies.
+	bool hasPose = false
+	vector poseOffset // forward, right, up from the stock camera target
+	vector poseAngles // pitch and yaw added to the stock camera target's angles
+}
+
+struct
+{
+	array<RvSceneModel> models
+	array<RvSceneLayout> layouts
+	int members = 0
+	entity camMover
+	bool camMode = false
+	float camFov = 50.0
+} file
+
+// First guesses, to be tuned in game with RvPartyScene_Cam / RvPartyScene_Spacing.
+void function RvScene_InitLayouts()
+{
+	if ( file.layouts.len() > 0 )
+		return
+
+	for ( int i = 0; i <= RV_SCENE_MAX_MEMBERS; i++ )
+	{
+		RvSceneLayout layout
+		file.layouts.append( layout )
+	}
+
+	// 2 approved in game (2026-11-30); 3 to 6 lifted and shifted right after the first run (pilots floated, the outer
+	// ones sat under the menu).
+	//                  members  distance  lateral  up    fov    pitch  pilot  titan  pilotArc  titanArc
+	RvScene_SetLayout(  2,       1.35,     -10.0,   0.0,  50.0,  0.0,   64.0,  130.0, 4.0,      25.0 )
+	RvScene_SetLayout(  3,       1.7,      -50.0,   20.0, 50.0,  0.0,   64.0,  130.0, 4.0,      25.0 )
+	RvScene_SetLayout(  4,       2.1,      -90.0,   45.0, 50.0,  0.0,   64.0,  130.0, 4.0,      25.0 )
+	RvScene_SetLayout(  5,       2.5,      -120.0,  70.0, 50.0,  0.0,   64.0,  130.0, 4.0,      25.0 )
+	RvScene_SetLayout(  6,       2.9,      -150.0,  95.0, 50.0,  0.0,   64.0,  130.0, 4.0,      25.0 )
+
+	// Cameras placed by hand in camera mode (second pass 2026-11-30, nslog 21-51-27: higher, looking down); they replace
+	// the camera values above. A party of 1 keeps the stock camera.
+	//              members  forward    right     up       pitch     yaw       fov
+	RvScene_SetPose( 2,      -4.57884,  -32.1438, 44.4274, 21.6719,  0.00176,  50.0 )
+	RvScene_SetPose( 3,      -34.9146,  -9.67837, 57.5012, 19.8571,  -0.00507, 50.0 )
+	RvScene_SetPose( 4,      -83.739,   -49.1981, 103.883, 23.9615,  -4.06219, 50.0 )
+	RvScene_SetPose( 5,      -99.0651,  -52.2669, 155.451, 32.58,    -8.71031, 50.0 )
+	RvScene_SetPose( 6,      -116.952,  -72.1158, 183.772, 34.51,    -6.04796, 50.0 )
+}
+
+void function RvScene_SetLayout( int members, float distanceScale, float lateral, float up, float fov, float pitch, float pilotSpacing, float titanSpacing, float pilotArc, float titanArc )
+{
+	file.layouts[ members ].distanceScale = distanceScale
+	file.layouts[ members ].lateral = lateral
+	file.layouts[ members ].up = up
+	file.layouts[ members ].fov = fov
+	file.layouts[ members ].pitch = pitch
+	file.layouts[ members ].pilotSpacing = pilotSpacing
+	file.layouts[ members ].titanSpacing = titanSpacing
+	file.layouts[ members ].pilotArc = pilotArc
+	file.layouts[ members ].titanArc = titanArc
+}
+
+void function RvPartyScene_Show( int members = 3 )
+{
+	RvScene_InitLayouts()
+
+	if ( members < 1 )
+		members = 1
+	if ( members > RV_SCENE_MAX_MEMBERS )
+		members = RV_SCENE_MAX_MEMBERS
+	file.members = members
+
+	RvScene_Build()
+}
+
+void function RvPartyScene_Cam( float distanceScale, float lateral, float up, float fov, float pitch = 0.0 )
+{
+	if ( file.members < 2 )
+	{
+		printt( "RvPartyScene: run RvPartyScene_Show( 2 to 6 ) first" )
+		return
+	}
+
+	file.layouts[ file.members ].distanceScale = distanceScale
+	file.layouts[ file.members ].lateral = lateral
+	file.layouts[ file.members ].up = up
+	file.layouts[ file.members ].fov = fov
+	file.layouts[ file.members ].pitch = pitch
+	RvScene_ApplyCamera()
+}
+
+void function RvPartyScene_Spacing( float pilotSpacing, float titanSpacing, float pilotArc, float titanArc )
+{
+	if ( file.members < 2 )
+	{
+		printt( "RvPartyScene: run RvPartyScene_Show( 2 to 6 ) first" )
+		return
+	}
+
+	file.layouts[ file.members ].pilotSpacing = pilotSpacing
+	file.layouts[ file.members ].titanSpacing = titanSpacing
+	file.layouts[ file.members ].pilotArc = pilotArc
+	file.layouts[ file.members ].titanArc = titanArc
+	RvScene_Build()
+}
+
+void function RvPartyScene_Hide()
+{
+	RvScene_DestroyModels()
+	file.members = 0
+	RvScene_StockCamera()
+}
+
+// From ui/revive_party_scene.nut whenever the 3D scene enters or leaves the lobby view. Away from it (the pilot and
+// titan screens, the store) the extras hide; back on it they are rebuilt from the loadouts as they are now and the party
+// camera takes over again from the stock one.
+void function RvPartyScene_OnLobbyView( entity player, bool isLobbyView )
+{
+	if ( file.members < 1 )
+		return
+	if ( !isLobbyView )
+	{
+		file.camMode = false // camera mode ends on any other screen (settings, loadouts); its thread lets go next frame
+		RvScene_DestroyModels()
+		return
+	}
+	thread RvScene_RestoreThread()
+}
+
+void function RvScene_RestoreThread()
+{
+	WaitFrame() // after the stock SetPresentationType has put its camera back (and camera mode has let go)
+	WaitFrame()
+	if ( file.members >= 1 && !file.camMode )
+		RvScene_Build()
+}
+
+// Your own pilot and titan stay the stock ones; the slots are measured from them.
+void function RvScene_Build()
+{
+	RvScene_DestroyModels()
+
+	if ( !clGlobal.initializedMenuModels )
+	{
+		printt( "RvPartyScene: the lobby scene is not ready" )
+		return
+	}
+
+	entity player = GetLocalClientPlayer()
+	entity you = GetMenuPilotBody()
+	entity stockTarget = RvScene_StockTarget()
+	if ( !IsValid( player ) || !IsValid( you ) || !IsValid( stockTarget ) || !IsValid( clGlobal.menuSceneModel ) )
+		return
+
+	if ( file.members < 2 )
+	{
+		if ( file.members == 1 && file.layouts[ 1 ].hasPose )
+			RvScene_ApplyCamera()
+		else
+			RvScene_StockCamera()
+		return
+	}
+
+	RvSceneLayout layout = file.layouts[ file.members ]
+	vector away = RvScene_Away( you, stockTarget )
+	vector right = Normalize( CrossProduct( away, < 0.0, 0.0, 1.0 > ) )
+	float youSlot = RvScene_YouSlot()
+
+	// Slots are measured from the middle of the row: 3 members -1, 0, +1; 4 members -1.5, -0.5, +0.5, +1.5. The others
+	// fill the slots nearest the middle first.
+	float middle = ( file.members - 1 ) / 2.0
+	array<float> others
+	for ( int s = 0; s < file.members; s++ )
+	{
+		float slot = s - middle
+		if ( fabs( slot - youSlot ) > 0.01 )
+			others.append( slot )
+	}
+	others.sort( RvScene_CompareSlots )
+
+	array<int> pilotLoadouts = RvScene_OtherLoadouts( GetPersistentSpawnLoadoutIndex( player, "pilot" ), NUM_PERSISTENT_PILOT_LOADOUTS, others.len() )
+	array<int> titanLoadouts = RvScene_OtherLoadouts( GetPersistentSpawnLoadoutIndex( player, "titan" ), NUM_PERSISTENT_TITAN_LOADOUTS, others.len() )
+
+	int titanAttach = clGlobal.menuSceneModel.LookupAttachment( "PROPGUN" ) // where the stock titan stands
+	vector titanOrigin = clGlobal.menuSceneModel.GetAttachmentOrigin( titanAttach )
+	vector titanAngles = clGlobal.menuSceneModel.GetAttachmentAngles( titanAttach )
+
+	foreach ( i, slot in others )
+	{
+		float across = slot - youSlot
+		float back = slot * slot - youSlot * youSlot
+
+		// Staggered idles: pilots at 0.3, 0.6, 0.9, 0.2, 0.5 of the loop, titans elsewhere, plus a little jitter.
+		float pilotCycle = 0.3 * ( i + 1 ) + RandomFloatRange( 0.0, 0.05 )
+		pilotCycle -= floor( pilotCycle )
+		float titanCycle = 0.17 + 0.37 * i + RandomFloatRange( 0.0, 0.05 )
+		titanCycle -= floor( titanCycle )
+
+		if ( i < pilotLoadouts.len() )
+		{
+			vector origin = you.GetOrigin() + right * ( across * layout.pilotSpacing ) + away * ( back * layout.pilotArc )
+			file.models.append( RvScene_CreatePilot( player, pilotLoadouts[ i ], origin, you.GetAngles(), pilotCycle ) )
+		}
+
+		if ( i < titanLoadouts.len() )
+		{
+			vector origin = titanOrigin + right * ( across * layout.titanSpacing ) + away * ( back * layout.titanArc )
+			file.models.append( RvScene_CreateTitan( player, titanLoadouts[ i ], origin, titanAngles, titanCycle ) )
+		}
+	}
+
+	RvScene_ApplyCamera()
+}
+
+// Our own camera target, parented to the stock one so the stock scene's slow camera drift carries over.
+void function RvScene_ApplyCamera()
+{
+	entity you = GetMenuPilotBody()
+	entity stockTarget = RvScene_StockTarget()
+	if ( !IsValid( you ) || !IsValid( stockTarget ) || !IsValid( clGlobal.menuCamera ) )
+		return
+
+	RvSceneLayout layout = file.layouts[ file.members ]
+	vector camOrigin = stockTarget.GetOrigin()
+	vector camAngles = stockTarget.GetAngles()
+	vector forward = AnglesToForward( camAngles )
+	float distance = DotProduct( you.GetOrigin() - camOrigin, forward ) // how far ahead your pilot stands
+	float pullBack = distance * ( layout.distanceScale - 1.0 )
+
+	vector away = RvScene_Away( you, stockTarget )
+	vector right = Normalize( CrossProduct( away, < 0.0, 0.0, 1.0 > ) )
+	float centre = -RvScene_YouSlot() * layout.pilotSpacing // the row's middle, from you
+
+	vector origin = camOrigin - forward * pullBack + right * ( centre + layout.lateral ) + < 0.0, 0.0, layout.up >
+
+	// Lifted, the camera tilts down just enough to keep aiming at the same point of the row (plus any extra tilt).
+	float autoPitch = atan( layout.up / ( distance * layout.distanceScale ) ) * RAD_TO_DEG
+	vector angles = camAngles + < autoPitch + layout.pitch, 0.0, 0.0 >
+
+	// A camera placed by hand wins.
+	if ( layout.hasPose )
+	{
+		origin = camOrigin + forward * layout.poseOffset.x + AnglesToRight( camAngles ) * layout.poseOffset.y + AnglesToUp( camAngles ) * layout.poseOffset.z
+		angles = camAngles + layout.poseAngles
+		pullBack = DotProduct( you.GetOrigin() - origin, AnglesToForward( angles ) ) - distance
+	}
+
+	if ( !IsValid( file.camMover ) )
+	{
+		file.camMover = CreateClientsideScriptMover( $"models/dev/empty_model.mdl", origin, angles )
+	}
+	else
+	{
+		file.camMover.ClearParent()
+		file.camMover.SetOrigin( origin )
+		file.camMover.SetAngles( angles )
+	}
+	file.camMover.SetParent( stockTarget, "", true, 0.0 )
+
+	clGlobal.menuCamera.SetTarget( file.camMover, layout.fov, true, EASING_CUBIC_INOUT, RV_SCENE_MOVE_TIME )
+	file.camFov = layout.fov
+
+	// Keep the stock focus: sharp pilots, softer titans. The blur distances move back with the camera.
+	DoF_LerpFarDepth( RV_SCENE_STOCK_DOF_FAR_START + pullBack, RV_SCENE_STOCK_DOF_FAR_END + pullBack, RV_SCENE_MOVE_TIME )
+
+	printt( "RvPartyScene: members " + file.members
+		+ " | Cam( " + layout.distanceScale + ", " + layout.lateral + ", " + layout.up + ", " + layout.fov + ", " + layout.pitch + " )"
+		+ " | Spacing( " + layout.pilotSpacing + ", " + layout.titanSpacing + ", " + layout.pilotArc + ", " + layout.titanArc + " )"
+		+ " | stock distance " + distance + ", auto tilt " + autoPitch )
+
+	// Floor check: the stock titan may stand lower than the stock pilot (pilots "float" in wide shots).
+	int titanAttach = clGlobal.menuSceneModel.LookupAttachment( "PROPGUN" )
+	printt( "RvPartyScene: floor z pilot " + you.GetOrigin().z + ", titan " + clGlobal.menuSceneModel.GetAttachmentOrigin( titanAttach ).z
+		+ ", camera " + camOrigin.z )
+}
+
+void function RvScene_StockCamera()
+{
+	entity stockTarget = RvScene_StockTarget()
+	if ( IsValid( clGlobal.menuCamera ) && IsValid( stockTarget ) )
+		clGlobal.menuCamera.SetTarget( stockTarget, RV_SCENE_STOCK_FOV, true, EASING_CUBIC_INOUT, RV_SCENE_MOVE_TIME )
+	DoF_LerpFarDepth( RV_SCENE_STOCK_DOF_FAR_START, RV_SCENE_STOCK_DOF_FAR_END, RV_SCENE_MOVE_TIME )
+}
+
+entity function RvScene_StockTarget()
+{
+	array<entity> targets = GetEntArrayByScriptName( "menu_camera_target" ) // the mp_lobby entity sh_menu_models aims with
+	if ( targets.len() != 1 )
+		return null
+	return targets[ 0 ]
+}
+
+// Flat direction from the camera into the scene.
+vector function RvScene_Away( entity you, entity stockTarget )
+{
+	vector toYou = you.GetOrigin() - stockTarget.GetOrigin()
+	return Normalize( < toYou.x, toYou.y, 0.0 > )
+}
+
+// Your slot: the middle of an odd row, just left of the middle in an even one.
+float function RvScene_YouSlot()
+{
+	return ( file.members % 2 == 1 ) ? 0.0 : -0.5
+}
+
+int function RvScene_CompareSlots( float a, float b )
+{
+	if ( fabs( a ) < fabs( b ) )
+		return -1
+	if ( fabs( a ) > fabs( b ) )
+		return 1
+	if ( a < b )
+		return -1
+	if ( a > b )
+		return 1
+	return 0
+}
+
+array<int> function RvScene_OtherLoadouts( int active, int total, int count )
+{
+	array<int> loadouts
+	for ( int i = 0; i < total && loadouts.len() < count; i++ )
+	{
+		if ( i != active )
+			loadouts.append( i )
+	}
+	return loadouts
+}
+
+void function RvScene_DestroyModels()
+{
+	foreach ( model in file.models )
+	{
+		foreach ( part in model.parts )
+		{
+			if ( IsValid( part ) )
+				part.Destroy()
+		}
+		if ( IsValid( model.body ) )
+			model.body.Destroy()
+	}
+	file.models.clear()
+}
+
+entity function RvScene_CreateBody( entity player, asset model, vector origin, vector angles )
+{
+	entity body = CreateClientSidePropDynamic( origin, angles, model )
+	body.SetAlive( true )
+	body.SetVisibleForLocalPlayer( 0 )
+	body.MakeSafeForUIScriptHack()
+	SetTeam( body, player.GetTeam() )
+	return body
+}
+
+entity function RvScene_Attach( entity body, asset model, string attachName )
+{
+	int attach = body.LookupAttachment( attachName )
+	entity part = CreateClientSidePropDynamic( body.GetAttachmentOrigin( attach ), body.GetAttachmentAngles( attach ), model )
+	part.MakeSafeForUIScriptHack()
+	part.SetParent( body, attachName, false, 0.0 )
+	return part
+}
+
+// Built the way sh_menu_models.gnut builds your own lobby pilot (CreatePilotModel, UpdatePilotModelDisplay), from a
+// cached loadout instead of the live preview state.
+RvSceneModel function RvScene_CreatePilot( entity player, int loadoutIndex, vector origin, vector angles, float cycle )
+{
+	PilotLoadoutDef loadout = GetCachedPilotLoadout( loadoutIndex )
+	RvSceneModel pilot
+
+	string setFile = GetSuitAndGenderBasedSetFile( loadout.suit, loadout.race )
+	entity body = RvScene_CreateBody( player, GetPlayerSettingsAssetForClassName( setFile, "bodymodel" ), origin, angles )
+	if ( loadout.camoIndex > 0 )
+	{
+		body.SetSkin( PILOT_SKIN_INDEX_CAMO )
+		body.SetCamo( loadout.camoIndex )
+	}
+	else
+	{
+		body.SetSkin( 0 )
+		body.SetCamo( -1 )
+	}
+	pilot.body = body
+
+	string weapon = loadout.primary
+	int animClass = eMenuAnimClass.MEDIUM
+	if ( weapon != "" )
+	{
+		array<string> candidates = [ loadout.primaryMod1, loadout.primaryMod2, loadout.primaryMod3, loadout.primaryAttachment ]
+		array<string> mods
+		foreach ( mod in candidates )
+		{
+			if ( mod != "" && mod != "none" )
+				mods.append( mod )
+		}
+
+		entity weaponEnt = RvScene_Attach( body, GetWeaponModel( weapon ), "PROPGUN" )
+		body.SetIKWeapon( weaponEnt )
+		SetBodyGroupsForWeaponConfig( weaponEnt, weapon, mods )
+
+		int weaponSkin = loadout.primarySkinIndex
+		int weaponCamo = loadout.primaryCamoIndex
+		if ( weaponCamo > 0 )
+			weaponSkin = WEAPON_SKIN_INDEX_CAMO
+		else
+			weaponCamo = -1
+		weaponEnt.SetSkin( weaponSkin )
+		weaponEnt.SetCamo( weaponCamo )
+
+		pilot.parts.append( weaponEnt )
+		animClass = GetItemMenuAnimClass( weapon )
+	}
+
+	// The stock "main_idle" table uses the same two anims for every suit (InitMenuModelAnims).
+	string anim = animClass == eMenuAnimClass.SMALL ? "pt_menu_main_idle_02" : "pt_menu_main_idle_01"
+	body.Anim_NonScriptedPlay( anim )
+	body.SetCycle( cycle )
+
+	return pilot
+}
+
+// Built the way sh_menu_models.gnut builds your own lobby titan (CreateTitanModel, UpdateTitanModel,
+// UpdateTitanModelDisplay). No arm badge yet (it depends on Frontier Defense difficulty).
+RvSceneModel function RvScene_CreateTitan( entity player, int loadoutIndex, vector origin, vector angles, float cycle )
+{
+	TitanLoadoutDef loadout = GetCachedTitanLoadout( loadoutIndex )
+	RvSceneModel titan
+
+	string setFile = loadout.setFile
+	asset bodyModel = GetPlayerSettingsAssetForClassName( setFile, "bodymodel" )
+	entity body = RvScene_CreateBody( player, bodyModel, origin, angles )
+
+	int camoIndex = GetCachedTitanLoadoutCamoIndex( loadoutIndex )
+	int skinIndex = GetCachedTitanLoadoutSkinIndex( loadoutIndex )
+	if ( camoIndex > 0 )
+		skinIndex = TITAN_SKIN_INDEX_CAMO
+	else
+		camoIndex = -1
+	body.SetSkin( skinIndex )
+	body.SetCamo( camoIndex )
+	body.SetDecal( GetCachedTitanLoadoutDecalIndex( loadoutIndex ) )
+	titan.body = body
+
+	if ( loadout.primary != "" )
+	{
+		entity weaponEnt = RvScene_Attach( body, GetWeaponModel( loadout.primary ), "PROPGUN" )
+		if ( loadout.primaryCamoIndex > 0 )
+		{
+			weaponEnt.SetSkin( WEAPON_SKIN_INDEX_CAMO )
+			weaponEnt.SetCamo( loadout.primaryCamoIndex )
+		}
+		else
+		{
+			weaponEnt.SetSkin( 0 )
+			weaponEnt.SetCamo( -1 )
+		}
+		titan.parts.append( weaponEnt )
+	}
+
+	if ( bodyModel == $"models/titans/light/titan_light_locust.mdl" )
+		titan.parts.append( RvScene_Attach( body, $"models/weapons/titan_sword/w_titan_sword.mdl", "SIDEARM_HOLSTER" ) )
+	else if ( bodyModel == $"models/titans/light/titan_light_ronin_prime.mdl" )
+		titan.parts.append( RvScene_Attach( body, $"models/weapons/titan_sword/w_titan_sword_prime.mdl", "SIDEARM_HOLSTER" ) )
+
+	body.Anim_NonScriptedPlay( RvScene_TitanIdle( setFile ) )
+	body.SetCycle( cycle )
+
+	return titan
+}
+
+// The stock "background_idle" table (sh_menu_models.gnut InitMenuModelAnims), by set file.
+string function RvScene_TitanIdle( string setFile )
+{
+	switch ( setFile )
+	{
+		case "titan_stryder_arc":
+		case "titan_stryder_leadwall":
+		case "titan_stryder_sniper":
+		case "titan_stryder_northstar_prime":
+		case "titan_stryder_ronin_prime":
+			return "titan_light_menu_main_idle_01"
+		case "titan_atlas_tracker":
+		case "titan_atlas_tone_prime":
+			return "titan_medium_menu_main_idle_01_TONE"
+		case "titan_atlas_vanguard":
+			return "titan_medium_menu_main_idle_01_MONARCH"
+		case "titan_ogre_meteor":
+		case "titan_ogre_scorch_prime":
+		case "titan_ogre_fighter":
+			return "titan_heavy_menu_main_idle_01"
+		case "titan_ogre_minigun":
+		case "titan_ogre_legion_prime":
+			return "titan_heavy_menu_main_idle_01_LEGION"
+	}
+	return "titan_medium_menu_main_idle_01" // ion, ion prime
+}
+
+// ---- Camera mode -------------------------------------------------------------------------------------------------
+
+const float RV_CAM_MOVE_SPEED = 60.0 // units a second
+const float RV_CAM_TURN_SPEED = 30.0 // degrees a second
+const float RV_CAM_FAST = 4.0 // with Shift
+
+// Key bits from R2R_SceneCamKeys, in its order.
+const int RV_CAM_W = 1
+const int RV_CAM_S = 2
+const int RV_CAM_A = 4
+const int RV_CAM_D = 8
+const int RV_CAM_SPACE = 16
+const int RV_CAM_C = 32
+const int RV_CAM_UP = 64
+const int RV_CAM_DOWN = 128
+const int RV_CAM_LEFT = 256
+const int RV_CAM_RIGHT = 512
+const int RV_CAM_SHIFT = 1024
+const int RV_CAM_F5 = 2048 // save
+const int RV_CAM_F6 = 4096 // leave camera mode
+const int RV_CAM_KEY1 = 8192 // 1 to 6: show that party size (bits 8192 << 0..5)
+const int RV_CAM_ENTER = 524288 // save, same as F5
+
+void function RvPartyScene_CamMode()
+{
+	if ( file.camMode )
+	{
+		file.camMode = false // the thread lets go of the camera
+		return
+	}
+
+	RvScene_InitLayouts()
+	entity stockTarget = RvScene_StockTarget()
+	if ( !clGlobal.initializedMenuModels || !IsValid( stockTarget ) || !IsValid( clGlobal.menuCamera ) )
+	{
+		printt( "RvPartyScene: the lobby scene is not ready" )
+		return
+	}
+
+	// Start from the camera on show: ours when a line-up is up, else the stock one.
+	if ( !IsValid( file.camMover ) || file.members < 1 )
+	{
+		if ( !IsValid( file.camMover ) )
+			file.camMover = CreateClientsideScriptMover( $"models/dev/empty_model.mdl", stockTarget.GetOrigin(), stockTarget.GetAngles() )
+		file.camMover.ClearParent()
+		file.camMover.SetOrigin( stockTarget.GetOrigin() )
+		file.camMover.SetAngles( stockTarget.GetAngles() )
+		file.camFov = RV_SCENE_STOCK_FOV
+		clGlobal.menuCamera.SetTarget( file.camMover, file.camFov, false, EASING_CUBIC_INOUT, 0.0 )
+		if ( file.members < 1 )
+			file.members = 1
+	}
+
+	file.camMode = true
+	thread RvScene_CamModeThread()
+}
+
+void function RvScene_CamModeThread()
+{
+	entity mover = file.camMover
+	vector origin = mover.GetOrigin()
+	vector angles = mover.GetAngles()
+	mover.ClearParent() // flies free in camera mode; parented again on the way out
+	mover.SetOrigin( origin )
+	mover.SetAngles( angles )
+
+	R2R_SceneCamCapture( true )
+	printt( "RvPartyScene: camera mode ON for a party of " + file.members + " (W S A D, Space, C, arrows, Shift = faster, 1-6 = party size, Enter = save, F6 = done)" )
+
+	float last = Time()
+	int held = 0
+	while ( file.camMode && IsValid( mover ) )
+	{
+		WaitFrame()
+		float now = Time()
+		float dt = now - last
+		last = now
+
+		int keys = R2R_SceneCamKeys()
+		int pressed = keys & ~held
+		held = keys
+		if ( pressed & ( RV_CAM_F5 | RV_CAM_ENTER ) )
+			RvPartyScene_CamSave()
+		if ( pressed & RV_CAM_F6 )
+			break
+
+		// 1 to 6: switch the line-up to that party size, at its saved camera (or its default one), then fly on from there.
+		for ( int n = 1; n <= RV_SCENE_MAX_MEMBERS; n++ )
+		{
+			if ( !( pressed & ( RV_CAM_KEY1 << ( n - 1 ) ) ) )
+				continue
+			file.members = n
+			RvScene_Build()
+			if ( n == 1 && !file.layouts[ 1 ].hasPose ) // the stock view: put our camera where the stock one is
+			{
+				entity stockTarget = RvScene_StockTarget()
+				mover.ClearParent()
+				mover.SetOrigin( stockTarget.GetOrigin() )
+				mover.SetAngles( stockTarget.GetAngles() )
+				file.camFov = RV_SCENE_STOCK_FOV
+				clGlobal.menuCamera.SetTarget( mover, file.camFov, true, EASING_CUBIC_INOUT, RV_SCENE_MOVE_TIME )
+			}
+			origin = mover.GetOrigin()
+			angles = mover.GetAngles()
+			mover.ClearParent()
+			mover.SetOrigin( origin )
+			mover.SetAngles( angles )
+			printt( "RvPartyScene: party of " + n + ( file.layouts[ n ].hasPose ? " (saved camera)" : " (default camera)" ) )
+			break
+		}
+		if ( keys == 0 )
+			continue
+
+		float fast = ( keys & RV_CAM_SHIFT ) ? RV_CAM_FAST : 1.0
+		float move = RV_CAM_MOVE_SPEED * fast * dt
+		float turn = RV_CAM_TURN_SPEED * fast * dt
+
+		if ( keys & RV_CAM_UP )
+			angles = < angles.x + turn, angles.y, 0.0 > // tilt down
+		if ( keys & RV_CAM_DOWN )
+			angles = < angles.x - turn, angles.y, 0.0 >
+		if ( keys & RV_CAM_LEFT )
+			angles = < angles.x, angles.y + turn, 0.0 >
+		if ( keys & RV_CAM_RIGHT )
+			angles = < angles.x, angles.y - turn, 0.0 >
+		// The engine may hand back a slight upward tilt as ~355 instead of ~-5; wrap before limiting.
+		float pitch = angles.x
+		while ( pitch > 180.0 )
+			pitch -= 360.0
+		while ( pitch < -180.0 )
+			pitch += 360.0
+		angles = < pitch, angles.y, 0.0 >
+		if ( angles.x > 80.0 )
+			angles = < 80.0, angles.y, 0.0 >
+		if ( angles.x < -80.0 )
+			angles = < -80.0, angles.y, 0.0 >
+
+		// Moves stay level: forward/back and strafe along the floor, Space and C straight up and down.
+		vector flatForward = AnglesToForward( < 0.0, angles.y, 0.0 > )
+		vector flatRight = AnglesToRight( < 0.0, angles.y, 0.0 > )
+		if ( keys & RV_CAM_W )
+			origin += flatForward * move
+		if ( keys & RV_CAM_S )
+			origin -= flatForward * move
+		if ( keys & RV_CAM_D )
+			origin += flatRight * move
+		if ( keys & RV_CAM_A )
+			origin -= flatRight * move
+		if ( keys & RV_CAM_SPACE )
+			origin += < 0.0, 0.0, move >
+		if ( keys & RV_CAM_C )
+			origin -= < 0.0, 0.0, move >
+
+		mover.SetOrigin( origin )
+		mover.SetAngles( angles )
+		RvScene_CamModeFocus( origin, angles )
+	}
+
+	file.camMode = false
+	R2R_SceneCamCapture( false )
+	entity stockTarget = RvScene_StockTarget()
+	if ( IsValid( mover ) && IsValid( stockTarget ) )
+		mover.SetParent( stockTarget, "", true, 0.0 )
+	printt( "RvPartyScene: camera mode OFF. Every saved camera:" )
+	int shown = file.members
+	for ( int n = 1; n <= RV_SCENE_MAX_MEMBERS; n++ )
+	{
+		file.members = n
+		RvScene_PrintPose()
+	}
+	file.members = shown
+}
+
+// Keeps the pilots sharp and the titans soft while flying: the blur starts as far behind your pilot as in the stock view.
+void function RvScene_CamModeFocus( vector origin, vector angles )
+{
+	entity you = GetMenuPilotBody()
+	entity stockTarget = RvScene_StockTarget()
+	if ( !IsValid( you ) || !IsValid( stockTarget ) )
+		return
+	float stockDistance = DotProduct( you.GetOrigin() - stockTarget.GetOrigin(), AnglesToForward( stockTarget.GetAngles() ) )
+	float distance = DotProduct( you.GetOrigin() - origin, AnglesToForward( angles ) )
+	DoF_SetFarDepth( RV_SCENE_STOCK_DOF_FAR_START + distance - stockDistance, RV_SCENE_STOCK_DOF_FAR_END + distance - stockDistance )
+}
+
+void function RvPartyScene_CamSave()
+{
+	entity stockTarget = RvScene_StockTarget()
+	if ( !IsValid( file.camMover ) || !IsValid( stockTarget ) || file.members < 1 )
+	{
+		printt( "RvPartyScene: nothing to save; run RvPartyScene_Show( 1 to 6 ) or RvPartyScene_CamMode() first" )
+		return
+	}
+
+	RvScene_InitLayouts()
+	vector camAngles = stockTarget.GetAngles()
+	vector delta = file.camMover.GetOrigin() - stockTarget.GetOrigin()
+	vector offset = < DotProduct( delta, AnglesToForward( camAngles ) ), DotProduct( delta, AnglesToRight( camAngles ) ), DotProduct( delta, AnglesToUp( camAngles ) ) >
+	vector angles = file.camMover.GetAngles() - camAngles
+	float yaw = angles.y
+	while ( yaw > 180.0 )
+		yaw -= 360.0
+	while ( yaw < -180.0 )
+		yaw += 360.0
+
+	file.layouts[ file.members ].hasPose = true
+	file.layouts[ file.members ].poseOffset = offset
+	file.layouts[ file.members ].poseAngles = < angles.x, yaw, 0.0 >
+	file.layouts[ file.members ].fov = file.camFov
+	printt( "RvPartyScene: SAVED for a party of " + file.members )
+	RvScene_PrintPose()
+}
+
+void function RvScene_PrintPose()
+{
+	if ( file.members < 1 || file.layouts.len() == 0 || !file.layouts[ file.members ].hasPose )
+		return
+	RvSceneLayout layout = file.layouts[ file.members ]
+	printt( "RvPartyScene POSE: RvScene_SetPose( " + file.members + ", " + layout.poseOffset.x + ", " + layout.poseOffset.y + ", "
+		+ layout.poseOffset.z + ", " + layout.poseAngles.x + ", " + layout.poseAngles.y + ", " + layout.fov + " )" )
+}
+
+// For the defaults table once poses come back from the game.
+void function RvScene_SetPose( int members, float forward, float right, float up, float pitch, float yaw, float fov )
+{
+	file.layouts[ members ].hasPose = true
+	file.layouts[ members ].poseOffset = < forward, right, up >
+	file.layouts[ members ].poseAngles = < pitch, yaw, 0.0 >
+	file.layouts[ members ].fov = fov
+}
