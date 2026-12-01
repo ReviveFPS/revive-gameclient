@@ -158,18 +158,16 @@ void function NorthstarMasterServerAuthDialog()
 
 void function NorthstarMasterServerAuthDialogAgree()
 {
-	int oldValue = GetConVarInt( "ns_has_agreed_to_send_token" )
 	SetConVarInt( "ns_has_agreed_to_send_token", NS_AGREED_TO_SEND_TOKEN )
 
-	// After an earlier No, the sign-in this start was already skipped.
-	if ( oldValue != 0 && oldValue != NS_AGREED_TO_SEND_TOKEN )
-	{
-		DialogData dialogData
-		dialogData.header = "Sign in to Revive"
-		dialogData.message = "Restart Titanfall 2 to sign in to Revive."
-		AddDialogButton( dialogData, "#OK" )
-		OpenDialog( dialogData )
-	}
+	// Northstar signs in once, when the game starts, and only with this answer already given: the sign-in of this start
+	// was skipped whatever the earlier answer (also a first start), so the next start signs in. (2026-11-28 test: after
+	// Yes nothing signed in until a restart.)
+	DialogData dialogData
+	dialogData.header = "Sign in to Revive"
+	dialogData.message = "Restart Titanfall 2 to sign in to Revive."
+	AddDialogButton( dialogData, "#OK" )
+	OpenDialog( dialogData )
 }
 
 void function NorthstarMasterServerAuthDialogDisagree()

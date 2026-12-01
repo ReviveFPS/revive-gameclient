@@ -142,6 +142,8 @@ void function Lobby_UpdateInboxButtons()
 	var menu = GetMenu( "LobbyMenu" )
 	if ( GetUIPlayer() == null || !IsPersistenceAvailable() )
 		return
+	if ( file.inboxButton == null ) // R2Revive: no Networks column (and its Inbox) in Revive mode
+		return
 
 	bool hasNewMail = ( Inbox_HasUnreadMessages() && Inbox_GetTotalMessageCount() > 0 ) || PlayerRandomUnlock_GetTotal( GetUIPlayer() ) > 0
 	if ( hasNewMail )
@@ -190,6 +192,18 @@ void function InitLobbyMenu()
 	#endif
 
 	InitChatroom( menu )
+	// R2Revive: Revive has no Networks, so the bottom panel (party row and chat) shows only in a party
+	// (LobbyMenuUpdate); its Mute Room footer goes with it.
+	foreach ( InputDef entry in uiGlobal.menuData[ menu ].footerData )
+	{
+		if ( entry.gamepadLabel != "#LB_MUTEROOM" && entry.gamepadLabel != "#LB_UNMUTEROOM" )
+			continue
+		bool functionref() stockCheck = entry.conditionCheckFunc
+		entry.conditionCheckFunc = bool function() : ( stockCheck )
+		{
+			return PartyHasMembers() && ( stockCheck == null || stockCheck() )
+		}
+	}
 
 	file.chatroomMenu = Hud_GetChild( menu, "ChatRoomPanel" )
 	file.chatroomMenu_chatroomWidget = Hud_GetChild( file.chatroomMenu, "ChatRoom" )
@@ -359,6 +373,9 @@ void function SetupComboButtonTest( var menu )
 
 	file.callsignCard = Hud_GetChild( menu, "CallsignCard" )
 
+	// R2Revive: no Networks column in Revive mode (Revive has parties, not Networks; maybe its own later). The columns
+	// after it move over. Its Inbox goes too (Lobby_UpdateInboxButtons does nothing without it).
+	#if VANILLA
 	headerIndex++
 	buttonIndex = 0
 	file.networksHeader = AddComboButtonHeader( comboStruct, headerIndex, "#MENU_HEADER_NETWORKS" )
@@ -378,6 +395,7 @@ void function SetupComboButtonTest( var menu )
 		file.lobbyButtons.append( file.inviteFriendsToNetworkButton )
 		Hud_AddEventHandler( file.inviteFriendsToNetworkButton, UIE_CLICK, OnInviteFriendsToNetworkButton_Activate )
 	#endif
+	#endif // VANILLA (R2Revive: the Networks column)
 
 	headerIndex++
 	buttonIndex = 0
@@ -651,7 +669,11 @@ void function OnLobbyMenu_Open()
 	thread UpdateLobbyUI()
 	thread LobbyMenuUpdate( GetMenu( "LobbyMenu" ) )
 
-	Hud_Show( file.chatroomMenu )
+	#if VANILLA
+		Hud_Show( file.chatroomMenu )
+	#else
+		Hud_SetVisible( file.chatroomMenu, PartyHasMembers() ) // R2Revive: only in a party (LobbyMenuUpdate keeps it so)
+	#endif
 
 	Lobby_RefreshButtons()
 
@@ -766,6 +788,7 @@ void function LobbyMenuUpdate( var menu )
 			// R2Revive: footers are only redrawn on menu changes, and joining or leaving a party is not one. With a
 			// dialog open the footers belong to the dialog; closing it redraws the lobby's.
 			bool inParty = PartyHasMembers()
+			Hud_SetVisible( file.chatroomMenu, inParty ) // no Networks: the bottom panel is the party's
 			if ( inParty != file.leavePartyFooterShown && uiGlobal.activeMenu == menu )
 			{
 				file.leavePartyFooterShown = inParty
@@ -1413,6 +1436,8 @@ void function UpdateInviteFriendsToNetworkButton()
 {
 	EndSignal( uiGlobal.signalDummy, "CleanupInGameMenus" )
 	var menu = GetMenu( "LobbyMenu" )
+	if ( file.inviteFriendsToNetworkButton == null ) // R2Revive: no Networks column in Revive mode
+		return
 
 	while ( true )
 	{
