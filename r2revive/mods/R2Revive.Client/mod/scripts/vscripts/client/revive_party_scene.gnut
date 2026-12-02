@@ -5,6 +5,22 @@ global function RvPartyScene_Hide
 global function RvPartyScene_CamMode
 global function RvPartyScene_CamSave
 global function RvPartyScene_OnLobbyView
+global function RvPartyScene_ClientInit
+
+// The party line-up (R2Revive, Phase 4 work done early): in the lobby the 3D scene stands one pilot and titan per party
+// member in multiplayer, you included; members the party row greys (launcher only, main menu, offline) do not count.
+// Alone, or with nobody else in multiplayer, the scene is the stock one. Twice a second the scene asks R2Revive for the
+// members (R2R_PartySceneMembers) and rebuilds when they change.
+//
+// Each member looks the way their own game describes itself: every game builds a "look" from its selected pilot and
+// titan loadouts (RvScene_MyLook) and hands it to R2Revive (R2R_PartySetMyLook), and members' looks come back with the
+// party. Nothing carries looks between players yet (the launcher and revive-api will), so for now every member is a
+// stand-in built from YOUR other loadouts. The look, as JSON (one object, every field optional):
+//   { "v": 1,
+//     "pilot": { "suit", "race", "camo", "primary", "mods": [ ... ], "weaponSkin", "weaponCamo" },
+//     "titan": { "setFile", "skin", "camo", "decal", "primary", "weaponCamo" } }
+// Looks come from other players, so each value is checked before use (known titan set files, weapon name prefixes,
+// index ranges) and a model that still fails to build is left out.
 
 // Camera mode (place the camera by hand, then save it for this party size):
 //   script_client RvPartyScene_CamMode()     on/off. W S forward/back, A D left/right, Space up, C down,
@@ -13,14 +29,14 @@ global function RvPartyScene_OnLobbyView
 //                                            line (send it over to make it the default)
 // While camera mode is on those keys do nothing else in the game (R2Revive keeps them from the menus).
 
-// R2Revive PROTOTYPE (party line-up spike, 2026-11-30): the lobby's 3D scene as a party line-up. Pilots stand in a row
-// at equal spacing with you in the middle (left of the middle gap when the party is even), each with a titan behind,
-// and the camera pulls back further the bigger the party. The other members are faked from YOUR other loadouts (the
-// first pilot and titan loadouts that are not your selected ones). Console only, a framing test, not the feature:
-//   script_client RvPartyScene_Show( 4 )                      a party of 4 (1 = stock view, up to 6)
+// Layout (party line-up spike, 2026-11-30): pilots stand in a row at equal spacing with you in the middle (left of the
+// middle gap when the party is even), each with a titan behind, and the camera pulls back further the bigger the party.
+// Console, for framing tests:
+//   script_client RvPartyScene_Show( 4 )                      a made-up party of 4 (1 = stock view, up to 6), members
+//                                                             built from your other loadouts through the look format
 //   script_client RvPartyScene_Cam( 2.1, -90, 45, 50, 0 )     this size's camera: distance x, sideways, up, fov, extra tilt
 //   script_client RvPartyScene_Spacing( 64, 130, 4, 25 )      this size's pilot/titan spacing and arc (rebuilds)
-//   script_client RvPartyScene_Hide()
+//   script_client RvPartyScene_Hide()                         back to the real party
 // Cam and Spacing change the size on screen now and print every value, to copy into RvScene_InitLayouts. Sideways:
 // minus moves the group right on screen. Arc pushes the outer pilots/titans back (units x slot squared), so the line
 // bends toward the middle. Models stay on every menu until hidden; a menu change puts the stock camera back.
@@ -30,6 +46,30 @@ const float RV_SCENE_STOCK_DOF_FAR_START = 200.0
 const float RV_SCENE_STOCK_DOF_FAR_END = 300.0
 const float RV_SCENE_MOVE_TIME = 0.6
 const int RV_SCENE_MAX_MEMBERS = 6
+const float RV_SCENE_POLL = 0.5 // seconds between asking for the party's members
+const int RV_LOOK_VERSION = 1
+const string RV_NAME_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789_"
+
+// One member's pilot and titan, as their game described them (see the look format above).
+struct RvMemberLook
+{
+	bool hasPilot = false
+	string suit
+	string race
+	int camo = 0
+	string primary
+	array<string> mods
+	int weaponSkin = 0
+	int weaponCamo = 0
+
+	bool hasTitan = false
+	string titanSetFile
+	int titanSkin = 0
+	int titanCamo = 0
+	int titanDecal = 0
+	string titanPrimary
+	int titanWeaponCamo = 0
+}
 
 struct RvSceneModel
 {
@@ -60,7 +100,12 @@ struct
 {
 	array<RvSceneModel> models
 	array<RvSceneLayout> layouts
-	int members = 0
+	int members = 0 // the line-up's size, you included; 0 = the stock scene
+	array<RvMemberLook> looks // the other members, nearest the middle first
+	bool fake = false // a made-up party from RvPartyScene_Show; the real one is ignored until RvPartyScene_Hide
+	bool onLobbyView = true
+	string lastMembers // R2R_PartySceneMembers as last applied
+	string myLook // as last handed to R2Revive
 	entity camMover
 	bool camMode = false
 	float camFov = 50.0
@@ -110,6 +155,89 @@ void function RvScene_SetLayout( int members, float distanceScale, float lateral
 	file.layouts[ members ].titanArc = titanArc
 }
 
+// ---- The party -----------------------------------------------------------------------------------------------------
+
+void function RvPartyScene_ClientInit()
+{
+	if ( IsLobby() )
+		thread RvScene_PartyThread()
+}
+
+void function RvScene_PartyThread()
+{
+	for ( ;; )
+	{
+		wait RV_SCENE_POLL
+		if ( !clGlobal.initializedMenuModels )
+			continue
+
+		RvScene_PublishMyLook()
+
+		if ( file.fake )
+			continue
+		string json = R2R_PartySceneMembers()
+		if ( json == file.lastMembers )
+			continue
+		file.lastMembers = json
+		RvScene_ApplyMembers( json )
+	}
+}
+
+// Our own look from the selected loadouts, handed over whenever it changes (a loadout edited, another one selected).
+void function RvScene_PublishMyLook()
+{
+	entity player = GetLocalClientPlayer()
+	if ( !IsValid( player ) )
+		return
+	table look = RvScene_LookTable( GetPersistentSpawnLoadoutIndex( player, "pilot" ), GetPersistentSpawnLoadoutIndex( player, "titan" ) )
+	string json = EncodeJSON( look )
+	if ( json == file.myLook )
+		return
+	file.myLook = json
+	R2R_PartySetMyLook( json )
+}
+
+void function RvScene_ApplyMembers( string json )
+{
+	RvScene_InitLayouts()
+
+	table data = DecodeJSON( json )
+	array members
+	var list = RvScene_Field( data, "members" )
+	if ( typeof list == "array" )
+		members = expect array( list )
+
+	array<RvMemberLook> looks
+	foreach ( i, entry in members )
+	{
+		if ( looks.len() >= RV_SCENE_MAX_MEMBERS - 1 )
+			break
+		var look = typeof entry == "table" ? RvScene_Field( entry, "look" ) : null
+		looks.append( RvScene_LookOrStandIn( look, i ) )
+	}
+
+	RvScene_SetLooks( looks )
+	printt( "RvPartyScene: party line-up of " + file.members + " (" + members.len() + " other members in multiplayer)" )
+}
+
+// Shows these members beside you (none: the stock scene).
+void function RvScene_SetLooks( array<RvMemberLook> looks )
+{
+	int before = file.members
+	file.looks = looks
+	file.members = looks.len() > 0 ? looks.len() + 1 : 0
+
+	if ( !file.onLobbyView )
+		return // built when the lobby view comes back
+	if ( file.members > 0 )
+		RvScene_Build()
+	else if ( before > 0 )
+	{
+		RvScene_DestroyModels()
+		RvScene_StockCamera()
+	}
+}
+
 void function RvPartyScene_Show( int members = 3 )
 {
 	RvScene_InitLayouts()
@@ -118,8 +246,15 @@ void function RvPartyScene_Show( int members = 3 )
 		members = 1
 	if ( members > RV_SCENE_MAX_MEMBERS )
 		members = RV_SCENE_MAX_MEMBERS
-	file.members = members
 
+	// Made-up members go through the same JSON a real look arrives in.
+	array<RvMemberLook> looks
+	for ( int i = 0; i < members - 1; i++ )
+		looks.append( RvScene_LookOrStandIn( DecodeJSON( EncodeJSON( RvScene_StandInTable( i ) ) ), i ) )
+
+	file.fake = true
+	file.looks = looks
+	file.members = members
 	RvScene_Build()
 }
 
@@ -154,10 +289,14 @@ void function RvPartyScene_Spacing( float pilotSpacing, float titanSpacing, floa
 	RvScene_Build()
 }
 
+// Ends a made-up party: the real one (or the stock scene) comes back on the next poll.
 void function RvPartyScene_Hide()
 {
 	RvScene_DestroyModels()
+	file.fake = false
 	file.members = 0
+	file.looks.clear()
+	file.lastMembers = ""
 	RvScene_StockCamera()
 }
 
@@ -166,6 +305,7 @@ void function RvPartyScene_Hide()
 // camera takes over again from the stock one.
 void function RvPartyScene_OnLobbyView( entity player, bool isLobbyView )
 {
+	file.onLobbyView = isLobbyView
 	if ( file.members < 1 )
 		return
 	if ( !isLobbyView )
@@ -228,9 +368,6 @@ void function RvScene_Build()
 	}
 	others.sort( RvScene_CompareSlots )
 
-	array<int> pilotLoadouts = RvScene_OtherLoadouts( GetPersistentSpawnLoadoutIndex( player, "pilot" ), NUM_PERSISTENT_PILOT_LOADOUTS, others.len() )
-	array<int> titanLoadouts = RvScene_OtherLoadouts( GetPersistentSpawnLoadoutIndex( player, "titan" ), NUM_PERSISTENT_TITAN_LOADOUTS, others.len() )
-
 	int titanAttach = clGlobal.menuSceneModel.LookupAttachment( "PROPGUN" ) // where the stock titan stands
 	vector titanOrigin = clGlobal.menuSceneModel.GetAttachmentOrigin( titanAttach )
 	vector titanAngles = clGlobal.menuSceneModel.GetAttachmentAngles( titanAttach )
@@ -246,16 +383,35 @@ void function RvScene_Build()
 		float titanCycle = 0.17 + 0.37 * i + RandomFloatRange( 0.0, 0.05 )
 		titanCycle -= floor( titanCycle )
 
-		if ( i < pilotLoadouts.len() )
+		if ( i >= file.looks.len() )
+			break
+		RvMemberLook look = file.looks[ i ]
+
+		// A look that still fails to build (another player's data) leaves that model out, not the whole line-up.
+		if ( look.hasPilot )
 		{
 			vector origin = you.GetOrigin() + right * ( across * layout.pilotSpacing ) + away * ( back * layout.pilotArc )
-			file.models.append( RvScene_CreatePilot( player, pilotLoadouts[ i ], origin, you.GetAngles(), pilotCycle ) )
+			try
+			{
+				RvScene_CreatePilot( player, look, origin, you.GetAngles(), pilotCycle )
+			}
+			catch ( ex )
+			{
+				printt( "RvPartyScene: pilot " + i + " not built: " + string( ex ) )
+			}
 		}
 
-		if ( i < titanLoadouts.len() )
+		if ( look.hasTitan )
 		{
 			vector origin = titanOrigin + right * ( across * layout.titanSpacing ) + away * ( back * layout.titanArc )
-			file.models.append( RvScene_CreateTitan( player, titanLoadouts[ i ], origin, titanAngles, titanCycle ) )
+			try
+			{
+				RvScene_CreateTitan( player, look, origin, titanAngles, titanCycle )
+			}
+			catch ( ex )
+			{
+				printt( "RvPartyScene: titan " + i + " not built: " + string( ex ) )
+			}
 		}
 	}
 
@@ -366,15 +522,202 @@ int function RvScene_CompareSlots( float a, float b )
 	return 0
 }
 
-array<int> function RvScene_OtherLoadouts( int active, int total, int count )
+// The nth of your loadouts that is not your selected one (wrapping round), for stand-ins.
+int function RvScene_OtherLoadout( int active, int total, int n )
 {
-	array<int> loadouts
-	for ( int i = 0; i < total && loadouts.len() < count; i++ )
+	int index = n % ( total - 1 )
+	return index >= active ? index + 1 : index
+}
+
+// ---- Looks ---------------------------------------------------------------------------------------------------------
+
+// A look (the JSON format above) from one of your pilot and titan loadouts.
+table function RvScene_LookTable( int pilotIndex, int titanIndex )
+{
+	PilotLoadoutDef pilot = GetCachedPilotLoadout( pilotIndex )
+	array mods
+	foreach ( mod in [ pilot.primaryMod1, pilot.primaryMod2, pilot.primaryMod3, pilot.primaryAttachment ] )
 	{
-		if ( i != active )
-			loadouts.append( i )
+		if ( mod != "" && mod != "none" )
+			mods.append( mod )
 	}
-	return loadouts
+	table pilotLook = {
+		suit = pilot.suit
+		race = pilot.race
+		camo = pilot.camoIndex
+		primary = pilot.primary
+		mods = mods
+		weaponSkin = pilot.primarySkinIndex
+		weaponCamo = pilot.primaryCamoIndex
+	}
+
+	TitanLoadoutDef titan = GetCachedTitanLoadout( titanIndex )
+	table titanLook = {
+		setFile = titan.setFile
+		skin = GetCachedTitanLoadoutSkinIndex( titanIndex )
+		camo = GetCachedTitanLoadoutCamoIndex( titanIndex )
+		decal = GetCachedTitanLoadoutDecalIndex( titanIndex )
+		primary = titan.primary
+		weaponCamo = titan.primaryCamoIndex
+	}
+
+	return { v = RV_LOOK_VERSION, pilot = pilotLook, titan = titanLook }
+}
+
+// A stand-in's look: your nth other pilot and titan loadouts.
+table function RvScene_StandInTable( int n )
+{
+	entity player = GetLocalClientPlayer()
+	int pilot = RvScene_OtherLoadout( GetPersistentSpawnLoadoutIndex( player, "pilot" ), NUM_PERSISTENT_PILOT_LOADOUTS, n )
+	int titan = RvScene_OtherLoadout( GetPersistentSpawnLoadoutIndex( player, "titan" ), NUM_PERSISTENT_TITAN_LOADOUTS, n )
+	return RvScene_LookTable( pilot, titan )
+}
+
+// A member's look as it arrived; a missing pilot or titan (no look yet, or one that fails the checks) is the nth
+// stand-in's.
+RvMemberLook function RvScene_LookOrStandIn( var look, int n )
+{
+	RvMemberLook result = RvScene_ReadLook( look )
+	if ( typeof look == "table" && ( !result.hasPilot || !result.hasTitan ) )
+		printt( "RvPartyScene: member " + n + "'s look failed the checks (pilot " + string( result.hasPilot ) + ", titan " + string( result.hasTitan ) + "), stand-in used" )
+	if ( !result.hasPilot || !result.hasTitan )
+	{
+		RvMemberLook standIn = RvScene_ReadLook( RvScene_StandInTable( n ) )
+		if ( !result.hasPilot )
+		{
+			result.hasPilot = standIn.hasPilot
+			result.suit = standIn.suit
+			result.race = standIn.race
+			result.camo = standIn.camo
+			result.primary = standIn.primary
+			result.mods = standIn.mods
+			result.weaponSkin = standIn.weaponSkin
+			result.weaponCamo = standIn.weaponCamo
+		}
+		if ( !result.hasTitan )
+		{
+			result.hasTitan = standIn.hasTitan
+			result.titanSetFile = standIn.titanSetFile
+			result.titanSkin = standIn.titanSkin
+			result.titanCamo = standIn.titanCamo
+			result.titanDecal = standIn.titanDecal
+			result.titanPrimary = standIn.titanPrimary
+			result.titanWeaponCamo = standIn.titanWeaponCamo
+		}
+	}
+	return result
+}
+
+// Reads a look, checking every value: it comes from another player's game.
+RvMemberLook function RvScene_ReadLook( var look )
+{
+	RvMemberLook result
+	if ( typeof look != "table" )
+		return result
+
+	var pilot = RvScene_Field( look, "pilot" )
+	if ( typeof pilot == "table" )
+	{
+		result.suit = RvScene_String( pilot, "suit" )
+		result.race = RvScene_String( pilot, "race" )
+		result.camo = RvScene_Int( pilot, "camo", -1, 255 )
+		result.primary = RvScene_String( pilot, "primary" )
+		result.weaponSkin = RvScene_Int( pilot, "weaponSkin", 0, 31 )
+		result.weaponCamo = RvScene_Int( pilot, "weaponCamo", -1, 255 )
+		var mods = RvScene_Field( pilot, "mods" )
+		if ( typeof mods == "array" )
+		{
+			foreach ( mod in expect array( mods ) )
+			{
+				if ( typeof mod == "string" && mod != "" && result.mods.len() < 4 && RvScene_IsName( expect string( mod ) ) )
+					result.mods.append( expect string( mod ) )
+			}
+		}
+		if ( result.primary != "" && ( result.primary.find( "mp_weapon_" ) != 0 || !RvScene_IsName( result.primary ) ) )
+			result.primary = ""
+		// GetSuitAndGenderBasedSetFile asserts on any other race.
+		bool knownRace = result.race == "race_human_male" || result.race == "race_human_female"
+		result.hasPilot = knownRace && RvScene_IsName( result.suit ) && result.suit.find( "pilot_" ) == 0
+	}
+
+	var titan = RvScene_Field( look, "titan" )
+	if ( typeof titan == "table" )
+	{
+		result.titanSetFile = RvScene_String( titan, "setFile" )
+		result.titanSkin = RvScene_Int( titan, "skin", 0, 31 )
+		result.titanCamo = RvScene_Int( titan, "camo", -1, 255 )
+		result.titanDecal = RvScene_Int( titan, "decal", 0, 255 )
+		result.titanPrimary = RvScene_String( titan, "primary" )
+		result.titanWeaponCamo = RvScene_Int( titan, "weaponCamo", -1, 255 )
+		if ( result.titanPrimary != "" && ( result.titanPrimary.find( "mp_titanweapon_" ) != 0 || !RvScene_IsName( result.titanPrimary ) ) )
+			result.titanPrimary = ""
+		result.hasTitan = RvScene_IsKnownTitan( result.titanSetFile )
+	}
+
+	return result
+}
+
+var function RvScene_Field( var object, string key )
+{
+	table t = expect table( object )
+	return key in t ? t[ key ] : null
+}
+
+string function RvScene_String( var object, string key )
+{
+	var value = RvScene_Field( object, key )
+	return typeof value == "string" ? expect string( value ) : ""
+}
+
+// An int in [low, high]; anything else is the nearest in range (a missing value: 0, or low when 0 is out of range).
+int function RvScene_Int( var object, string key, int low, int high )
+{
+	var value = RvScene_Field( object, key )
+	int result = typeof value == "int" ? expect int( value ) : 0
+	if ( result < low )
+		return low
+	if ( result > high )
+		return high
+	return result
+}
+
+// Asset and item names: short, lower case letters, digits and underscores only.
+bool function RvScene_IsName( string name )
+{
+	if ( name == "" || name.len() > 64 )
+		return false
+	string allowed = RV_NAME_CHARS
+	for ( int i = 0; i < name.len(); i++ )
+	{
+		if ( allowed.find( name.slice( i, i + 1 ) ) == null )
+			return false
+	}
+	return true
+}
+
+// The titan set files the stock lobby shows (sh_menu_models.gnut background idles), primes included.
+bool function RvScene_IsKnownTitan( string setFile )
+{
+	switch ( setFile )
+	{
+		case "titan_stryder_arc":
+		case "titan_stryder_leadwall":
+		case "titan_stryder_sniper":
+		case "titan_stryder_northstar_prime":
+		case "titan_stryder_ronin_prime":
+		case "titan_atlas_tracker":
+		case "titan_atlas_tone_prime":
+		case "titan_atlas_vanguard":
+		case "titan_atlas_stickybomb":
+		case "titan_atlas_ion_prime":
+		case "titan_ogre_meteor":
+		case "titan_ogre_scorch_prime":
+		case "titan_ogre_fighter":
+		case "titan_ogre_minigun":
+		case "titan_ogre_legion_prime":
+			return true
+	}
+	return false
 }
 
 void function RvScene_DestroyModels()
@@ -412,44 +755,38 @@ entity function RvScene_Attach( entity body, asset model, string attachName )
 }
 
 // Built the way sh_menu_models.gnut builds your own lobby pilot (CreatePilotModel, UpdatePilotModelDisplay), from a
-// cached loadout instead of the live preview state.
-RvSceneModel function RvScene_CreatePilot( entity player, int loadoutIndex, vector origin, vector angles, float cycle )
+// member's look instead of the live preview state. Added to file.models before anything is created, so a part built
+// before an error is still cleaned up.
+void function RvScene_CreatePilot( entity player, RvMemberLook look, vector origin, vector angles, float cycle )
 {
-	PilotLoadoutDef loadout = GetCachedPilotLoadout( loadoutIndex )
 	RvSceneModel pilot
+	file.models.append( pilot )
 
-	string setFile = GetSuitAndGenderBasedSetFile( loadout.suit, loadout.race )
+	string setFile = GetSuitAndGenderBasedSetFile( look.suit, look.race )
 	entity body = RvScene_CreateBody( player, GetPlayerSettingsAssetForClassName( setFile, "bodymodel" ), origin, angles )
-	if ( loadout.camoIndex > 0 )
+	pilot.body = body
+	if ( look.camo > 0 )
 	{
 		body.SetSkin( PILOT_SKIN_INDEX_CAMO )
-		body.SetCamo( loadout.camoIndex )
+		body.SetCamo( look.camo )
 	}
 	else
 	{
 		body.SetSkin( 0 )
 		body.SetCamo( -1 )
 	}
-	pilot.body = body
 
-	string weapon = loadout.primary
+	string weapon = look.primary
 	int animClass = eMenuAnimClass.MEDIUM
 	if ( weapon != "" )
 	{
-		array<string> candidates = [ loadout.primaryMod1, loadout.primaryMod2, loadout.primaryMod3, loadout.primaryAttachment ]
-		array<string> mods
-		foreach ( mod in candidates )
-		{
-			if ( mod != "" && mod != "none" )
-				mods.append( mod )
-		}
-
 		entity weaponEnt = RvScene_Attach( body, GetWeaponModel( weapon ), "PROPGUN" )
+		pilot.parts.append( weaponEnt )
 		body.SetIKWeapon( weaponEnt )
-		SetBodyGroupsForWeaponConfig( weaponEnt, weapon, mods )
+		SetBodyGroupsForWeaponConfig( weaponEnt, weapon, look.mods )
 
-		int weaponSkin = loadout.primarySkinIndex
-		int weaponCamo = loadout.primaryCamoIndex
+		int weaponSkin = look.weaponSkin
+		int weaponCamo = look.weaponCamo
 		if ( weaponCamo > 0 )
 			weaponSkin = WEAPON_SKIN_INDEX_CAMO
 		else
@@ -457,7 +794,6 @@ RvSceneModel function RvScene_CreatePilot( entity player, int loadoutIndex, vect
 		weaponEnt.SetSkin( weaponSkin )
 		weaponEnt.SetCamo( weaponCamo )
 
-		pilot.parts.append( weaponEnt )
 		animClass = GetItemMenuAnimClass( weapon )
 	}
 
@@ -465,46 +801,44 @@ RvSceneModel function RvScene_CreatePilot( entity player, int loadoutIndex, vect
 	string anim = animClass == eMenuAnimClass.SMALL ? "pt_menu_main_idle_02" : "pt_menu_main_idle_01"
 	body.Anim_NonScriptedPlay( anim )
 	body.SetCycle( cycle )
-
-	return pilot
 }
 
 // Built the way sh_menu_models.gnut builds your own lobby titan (CreateTitanModel, UpdateTitanModel,
-// UpdateTitanModelDisplay). No arm badge yet (it depends on Frontier Defense difficulty).
-RvSceneModel function RvScene_CreateTitan( entity player, int loadoutIndex, vector origin, vector angles, float cycle )
+// UpdateTitanModelDisplay), from a member's look. No arm badge yet (it depends on Frontier Defense difficulty).
+void function RvScene_CreateTitan( entity player, RvMemberLook look, vector origin, vector angles, float cycle )
 {
-	TitanLoadoutDef loadout = GetCachedTitanLoadout( loadoutIndex )
 	RvSceneModel titan
+	file.models.append( titan )
 
-	string setFile = loadout.setFile
+	string setFile = look.titanSetFile
 	asset bodyModel = GetPlayerSettingsAssetForClassName( setFile, "bodymodel" )
 	entity body = RvScene_CreateBody( player, bodyModel, origin, angles )
+	titan.body = body
 
-	int camoIndex = GetCachedTitanLoadoutCamoIndex( loadoutIndex )
-	int skinIndex = GetCachedTitanLoadoutSkinIndex( loadoutIndex )
+	int camoIndex = look.titanCamo
+	int skinIndex = look.titanSkin
 	if ( camoIndex > 0 )
 		skinIndex = TITAN_SKIN_INDEX_CAMO
 	else
 		camoIndex = -1
 	body.SetSkin( skinIndex )
 	body.SetCamo( camoIndex )
-	body.SetDecal( GetCachedTitanLoadoutDecalIndex( loadoutIndex ) )
-	titan.body = body
+	body.SetDecal( look.titanDecal )
 
-	if ( loadout.primary != "" )
+	if ( look.titanPrimary != "" )
 	{
-		entity weaponEnt = RvScene_Attach( body, GetWeaponModel( loadout.primary ), "PROPGUN" )
-		if ( loadout.primaryCamoIndex > 0 )
+		entity weaponEnt = RvScene_Attach( body, GetWeaponModel( look.titanPrimary ), "PROPGUN" )
+		titan.parts.append( weaponEnt )
+		if ( look.titanWeaponCamo > 0 )
 		{
 			weaponEnt.SetSkin( WEAPON_SKIN_INDEX_CAMO )
-			weaponEnt.SetCamo( loadout.primaryCamoIndex )
+			weaponEnt.SetCamo( look.titanWeaponCamo )
 		}
 		else
 		{
 			weaponEnt.SetSkin( 0 )
 			weaponEnt.SetCamo( -1 )
 		}
-		titan.parts.append( weaponEnt )
 	}
 
 	if ( bodyModel == $"models/titans/light/titan_light_locust.mdl" )
@@ -514,8 +848,6 @@ RvSceneModel function RvScene_CreateTitan( entity player, int loadoutIndex, vect
 
 	body.Anim_NonScriptedPlay( RvScene_TitanIdle( setFile ) )
 	body.SetCycle( cycle )
-
-	return titan
 }
 
 // The stock "background_idle" table (sh_menu_models.gnut InitMenuModelAnims), by set file.
@@ -598,6 +930,7 @@ void function RvPartyScene_CamMode()
 			file.members = 1
 	}
 
+	file.fake = true // the real party stays out of the way while placing cameras (RvPartyScene_Hide brings it back)
 	file.camMode = true
 	thread RvScene_CamModeThread()
 }
@@ -636,8 +969,7 @@ void function RvScene_CamModeThread()
 		{
 			if ( !( pressed & ( RV_CAM_KEY1 << ( n - 1 ) ) ) )
 				continue
-			file.members = n
-			RvScene_Build()
+			RvPartyScene_Show( n ) // a made-up party of that size
 			if ( n == 1 && !file.layouts[ 1 ].hasPose ) // the stock view: put our camera where the stock one is
 			{
 				entity stockTarget = RvScene_StockTarget()

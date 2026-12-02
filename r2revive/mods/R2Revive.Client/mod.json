@@ -39,7 +39,10 @@
 		},
 		{
 			"Path": "client/revive_party_scene.gnut",
-			"RunOn": "CLIENT && MP"
+			"RunOn": "CLIENT && MP",
+			"ClientCallback": {
+				"After": "RvPartyScene_ClientInit"
+			}
 		},
 		{
 			"Path": "ui/revive_party_scene.nut",

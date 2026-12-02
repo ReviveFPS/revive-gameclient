@@ -55,6 +55,7 @@ namespace
 	constexpr ULONGLONG LINK_GRACE_MS = 15000; // the launcher may be away this long before the party is taken down
 	constexpr size_t HISTORY_LINES = 10; // chat lines from before the game started that are still shown
 	constexpr size_t MAX_SEEN = 512;
+	constexpr size_t MAX_LOOK_BYTES = 4096; // one member's look; a real one is a few hundred bytes
 
 	struct ChatLine
 	{
@@ -79,6 +80,11 @@ namespace
 		std::deque<ChatLine> lines; // waiting for the lobby's chat box
 		std::set<int> actions; // sent to the launcher, answer pending
 		std::map<int, std::string> confirmations; // action id -> what to write in the chat box when it worked
+		bool linked = false; // the launcher is there (or was a moment ago): the party it sent counts
+		// The lobby line-up (client/revive_party_scene.gnut): each member's look (pilot and titan loadout) as the launcher
+		// sent it, raw JSON by Revive player id, and our own look as the client script last built it.
+		std::map<std::string, std::string> looks;
+		std::string myLook;
 	};
 
 	Feed g_feed;
@@ -370,6 +376,7 @@ namespace
 		const std::set<std::string> requestsOut = idsOf(Member(Member(state, "requests"), "outgoing"));
 		const std::set<std::string> requestsIn = idsOf(Member(Member(state, "requests"), "incoming"));
 		std::map<uint64_t, ClickTarget> clickTargets;
+		std::map<std::string, std::string> looks;
 
 		if (members && members->IsArray())
 		{
@@ -393,6 +400,16 @@ namespace
 					member.uid = member.me && myUid != 0 ? myUid : StandInUid(id);
 				member.id = id;
 				member.isFriend = friends.count(id) > 0;
+				// What they look like in the lobby, when the launcher has it (not sent by any launcher yet).
+				const rapidjson::Value* look = Member(&entry, "look");
+				if (look && look->IsObject() && !id.empty())
+				{
+					rapidjson::StringBuffer buffer;
+					rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+					look->Accept(writer);
+					if (buffer.GetSize() <= MAX_LOOK_BYTES)
+						looks[id] = buffer.GetString();
+				}
 				// Clickable: every member who is not a friend yet, in multiplayer or not (greyed).
 				if (!member.me && !member.isFriend && !id.empty())
 					clickTargets[member.uid] = {
@@ -409,6 +426,7 @@ namespace
 			view.numSlots = std::max<int>(size && size->IsInt() ? size->GetInt() : 0, static_cast<int>(view.members.size()));
 		}
 		g_feed.wanted = std::move(view);
+		g_feed.looks = std::move(looks);
 		{
 			std::lock_guard<std::mutex> lock(g_clickMutex);
 			g_clickTargets = std::move(clickTargets);
@@ -676,6 +694,7 @@ void R2R_PartyFrame()
 	if (R2R_GameLinkConnected())
 		feed.lastConnected = now;
 	const bool linked = feed.lastConnected != 0 && now - feed.lastConnected < LINK_GRACE_MS;
+	feed.linked = linked;
 
 	// The invite prompt: the launcher's invitations while it is there; a completed hold becomes an action.
 	if (feed.frame % 15 == 0)
@@ -808,6 +827,67 @@ ADD_SQFUNC(
 	else
 		g_feed.confirmations[id] =
 			accepting ? fmt::format("You and {} are now friends.", name) : fmt::format("Friend request sent to {}.", name);
+	return SQRESULT_NULL;
+}
+
+// string function R2R_PartySceneMembers()
+ADD_SQFUNC(
+	"string",
+	R2R_PartySceneMembers,
+	"",
+	"The other party members the lobby line-up stands beside you, as JSON ({\"members\": [{id, name, look?}]}): only "
+	"those in multiplayer (the ones the party row does not grey), in the order they joined. look is their pilot and "
+	"titan as their own game described it (R2R_PartySetMyLook), missing until the launcher sends it. No party (or no "
+	"launcher, or EA mode): an empty list.",
+	ScriptContext::UI | ScriptContext::CLIENT)
+{
+	rapidjson::StringBuffer buffer;
+	rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+	writer.StartObject();
+	writer.Key("members");
+	writer.StartArray();
+	const R2RPartyView& view = g_feed.wanted;
+	if (ReviveMode() && g_feed.linked && !g_feed.hold && view.IsParty())
+	{
+		for (const R2RPartyMember& member : view.members)
+		{
+			if (member.me || member.away || member.id.empty())
+				continue;
+			writer.StartObject();
+			writer.Key("id");
+			writer.String(member.id.c_str());
+			writer.Key("name");
+			writer.String(member.name.c_str());
+			const auto look = g_feed.looks.find(member.id);
+			if (look != g_feed.looks.end())
+			{
+				writer.Key("look");
+				writer.RawValue(look->second.c_str(), look->second.size(), rapidjson::kObjectType);
+			}
+			writer.EndObject();
+		}
+	}
+	writer.EndArray();
+	writer.EndObject();
+	g_pSquirrel[context]->pushstring(sqvm, buffer.GetString(), static_cast<int>(buffer.GetSize()));
+	return SQRESULT_NOTNULL;
+}
+
+// void function R2R_PartySetMyLook( string json )
+ADD_SQFUNC(
+	"void",
+	R2R_PartySetMyLook,
+	"string json",
+	"Our own look for the other members' lobby line-up (the selected pilot and titan loadouts, as JSON), built by "
+	"client/revive_party_scene.gnut whenever it changes. Kept for the launcher; not sent yet.",
+	ScriptContext::CLIENT)
+{
+	const std::string json = g_pSquirrel[context]->getstring(sqvm, 1);
+	if (json.size() <= MAX_LOOK_BYTES && json != g_feed.myLook)
+	{
+		g_feed.myLook = json;
+		spdlog::info("[R2Revive] party: own look {}", json);
+	}
 	return SQRESULT_NULL;
 }
 
