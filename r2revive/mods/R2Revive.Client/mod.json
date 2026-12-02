@@ -10,6 +10,20 @@
 			"RunOn": "UI"
 		},
 		{
+			"Path": "ui/revive_queue.nut",
+			"RunOn": "UI",
+			"UICallback": {
+				"After": "ReviveQueue_Init"
+			}
+		},
+		{
+			"Path": "ui/menu_revive_find_game.nut",
+			"RunOn": "UI",
+			"UICallback": {
+				"Before": "AddReviveFindGameMenu"
+			}
+		},
+		{
 			"Path": "ui/menu_revive_invite_friends.nut",
 			"RunOn": "UI",
 			"UICallback": {

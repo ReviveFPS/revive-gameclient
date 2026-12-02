@@ -508,7 +508,8 @@ void function LeaveDialog()
 					dialogData.header = "#STOP_MATCHMAKING"
 					AddDialogButton( dialogData, "#YES_STOP_MATCHMAKING", CancelRestartingMatchmaking )
 				}
-				else if ( AreWeMatchmaking() )
+				// R2Revive (Phase 3): the Revive queue's search, when the queue is on (ui/revive_queue.nut).
+				else if ( ReviveQueue_IsOn() ? ReviveQueue_IsSearching() : AreWeMatchmaking() )
 				{
 					dialogData.header = "#STOP_MATCHMAKING"
 					AddDialogButton( dialogData, "#YES_STOP_MATCHMAKING", CancelSearch )
@@ -609,6 +610,13 @@ void function CancelRestartingMatchmaking()
 
 void function CancelSearch()
 {
+	// R2Revive (Phase 3): the leader cancels the Revive queue's search through the launcher. The lobby's matchmaking
+	// loop closes the search screen once the search has ended (closing it now would only reopen it until then).
+	if ( ReviveQueue_IsOn() )
+	{
+		thread ReviveQueue_CancelSearch()
+		return
+	}
 	CloseActiveMenu() // "SearchMenu"
 	CancelMatchmaking()
 }

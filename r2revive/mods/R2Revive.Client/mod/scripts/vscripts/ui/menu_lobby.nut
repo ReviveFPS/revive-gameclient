@@ -65,6 +65,7 @@ struct
 	var inviteRoomButton
 	var inviteFriendsButton
 	bool leavePartyFooterShown // R2Revive
+	bool findGameIsQueue // R2Revive: Find Game opens the Revive queue's mode picker (else the server browser)
 	var inviteFriendsToNetworkButton
 	var toggleMenuModeButton
 
@@ -326,15 +327,13 @@ void function SetupComboButtonTest( var menu )
 		file.inviteRoomButton = AddComboButton( comboStruct, headerIndex, buttonIndex++, "#MENU_TITLE_INVITE_ROOM" )
 		Hud_AddEventHandler( file.inviteRoomButton, UIE_CLICK, DoRoomInviteIfAllowed )
 	#else
-		// server browser
+		// R2Revive (Phase 3): Find Game, the stock button, opens the Revive queue's mode picker; while the queue is
+		// off it is Northstar's Server Browser, as before (LobbyMenuUpdate switches the two). No Private Match: Northstar's
+		// listen-server one does not fit Revive (a private match on Revive's servers may come later).
 		file.findGameButton = AddComboButton( comboStruct, headerIndex, buttonIndex++, "#MENU_TITLE_SERVER_BROWSER" )
 		file.lobbyButtons.append( file.findGameButton )
 		Hud_SetLocked( file.findGameButton, true )
-		Hud_AddEventHandler( file.findGameButton, UIE_CLICK, OpenServerBrowser )
-
-		// private match
-		file.inviteRoomButton = AddComboButton( comboStruct, headerIndex, buttonIndex++, "#PRIVATE_MATCH" )
-		Hud_AddEventHandler( file.inviteRoomButton, UIE_CLICK, StartPrivateMatch )
+		Hud_AddEventHandler( file.findGameButton, UIE_CLICK, OpenFindGame )
 	#endif
 
 	file.inviteFriendsButton = AddComboButton( comboStruct, headerIndex, buttonIndex++, "#MENU_TITLE_INVITE_FRIENDS" )
@@ -777,12 +776,19 @@ void function LobbyMenuUpdate( var menu )
 		bool inPendingOpenInvite = InPendingOpenInvite()
 		#if VANILLA
 			Hud_SetLocked( file.findGameButton, !IsPartyLeader() || inPendingOpenInvite )
+			Hud_SetLocked( file.inviteRoomButton, IsOpenInviteVisible() || GetPartySize() > 1 || inPendingOpenInvite )
 		#else
-			// R2Revive: until the queue (Phase 3) every party member joins the leader's server through the server
-			// browser, so the button stays open to members too. The stock rule locked it to the leader.
-			Hud_SetLocked( file.findGameButton, inPendingOpenInvite )
+			// R2Revive: with the queue on, Find Game is the leader's, as in the stock game (members see the search
+			// screen while the leader searches). With it off, it is the server browser, open to members too: they join
+			// the leader's server there.
+			bool queueOn = ReviveQueue_IsOn()
+			if ( queueOn != file.findGameIsQueue )
+			{
+				file.findGameIsQueue = queueOn
+				ComboButton_SetText( file.findGameButton, queueOn ? "#MENU_TITLE_FIND_GAME" : "#MENU_TITLE_SERVER_BROWSER" )
+			}
+			Hud_SetLocked( file.findGameButton, ( queueOn && !ReviveQueue_AmLeader() ) || inPendingOpenInvite )
 		#endif
-		Hud_SetLocked( file.inviteRoomButton, IsOpenInviteVisible() || GetPartySize() > 1 || inPendingOpenInvite )
 		Hud_SetLocked( file.inviteFriendsButton, inPendingOpenInvite )
 		#if !VANILLA
 			// R2Revive: footers are only redrawn on menu changes, and joining or leaving a party is not one. With a
@@ -1047,11 +1053,14 @@ void function UpdateMatchmakingStatus()
 	while ( true )
 	{
 		int lobbyType = GetLobbyTypeScript()
-		string matchmakingStatus = GetMyMatchmakingStatus()
+		// R2Revive (Phase 3): with the Revive queue on, its state (ui/revive_queue.nut) stands in for EA's matchmaking
+		// here: the leader's and the members' games open the stock search screen while the party searches.
+		bool reviveQueue = ReviveQueue_IsOn()
+		string matchmakingStatus = reviveQueue ? ReviveQueue_Status() : GetMyMatchmakingStatus()
 		bool isConnectingToMatch = matchmakingStatus == "#MATCHMAKING_MATCH_CONNECTING"
 
 		{
-			string activeSearchingPlaylist = GetActiveSearchingPlaylist()
+			string activeSearchingPlaylist = reviveQueue ? ReviveQueue_SearchModes() : GetActiveSearchingPlaylist()
 			if ( lastActiveSearchingPlaylist != activeSearchingPlaylist )
 			{
 				if ( activeSearchingPlaylist.len() > 0 )
@@ -1104,7 +1113,8 @@ void function UpdateMatchmakingStatus()
 			MatchmakingSetSearchText( "" )
 			HideMatchmakingStatusIcons()
 
-			if ( !IsConnected() || !AreWeMatchmaking() )
+			bool searching = reviveQueue ? ReviveQueue_IsSearching() : AreWeMatchmaking()
+			if ( !IsConnected() || !searching )
 			{
 				if ( uiGlobal.activeMenu == searchMenu )
 					CloseActiveMenu()
@@ -1126,11 +1136,12 @@ void function UpdateMatchmakingStatus()
 				}
 				else if ( MatchmakingStatusShouldShowAsActiveSearch( matchmakingStatus ) )
 				{
-					string playlistName = GetMyMatchmakingStatusParam( 1 )
-					int etaSeconds = int( GetMyMatchmakingStatusParam( 2 ) )
-					int mapIdx = int( GetMyMatchmakingStatusParam( 3 ) )
-					int modeIdx = int( GetMyMatchmakingStatusParam( 4 ) )
-					string playlistList = GetMyMatchmakingStatusParam( 5 )
+					// R2Revive: the Revive queue has no ETA and no pre-picked map; it gives the modes searched for.
+					string playlistName = reviveQueue ? "" : GetMyMatchmakingStatusParam( 1 )
+					int etaSeconds = reviveQueue ? 0 : int( GetMyMatchmakingStatusParam( 2 ) )
+					int mapIdx = reviveQueue ? -1 : int( GetMyMatchmakingStatusParam( 3 ) )
+					int modeIdx = reviveQueue ? -1 : int( GetMyMatchmakingStatusParam( 4 ) )
+					string playlistList = reviveQueue ? ReviveQueue_SearchModes() : GetMyMatchmakingStatusParam( 5 )
 
 					{
 						string statusText = Localize( "#MATCHMAKING_PLAYLISTS" )
@@ -1162,7 +1173,13 @@ void function UpdateMatchmakingStatus()
 					}
 
 					string etaStr = ""
-					if ( !etaSeconds && !isConnectingToMatch )
+					if ( reviveQueue )
+					{
+						// SEARCHING FOR MATCH, STARTING SERVER or CONNECTING TO MATCH, without an ETA.
+						if ( matchmakingStatus == "#MATCHMAKING_QUEUED" )
+							matchmakingStatus = "#MATCHMAKING_SEARCHING_FOR_MATCH"
+					}
+					else if ( !etaSeconds && !isConnectingToMatch )
 					{
 						matchmakingStatus = "#MATCHMAKING_SEARCHING_FOR_MATCH"
 					}
@@ -1325,6 +1342,19 @@ void function SetUIPlayerCreditsInfo( var infoElement, int credits, int xp, int 
 	CallsignIcon callsignIcon = PlayerCallsignIcon_GetActive( GetLocalClientPlayer() )
 
 	RuiSetImage( rui, "callsignIcon", callsignIcon.image )
+}
+
+// R2Revive: Find Game. The Revive queue's mode picker while the queue is on (ui/menu_revive_find_game.nut), else the
+// server browser.
+void function OpenFindGame( var button )
+{
+	if ( Hud_IsLocked( button ) )
+		return
+
+	if ( ReviveQueue_IsOn() )
+		AdvanceMenu( GetMenu( "ReviveFindGameMenu" ) )
+	else
+		OpenServerBrowser( button )
 }
 
 void function OpenServerBrowser( var button )
