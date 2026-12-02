@@ -12,6 +12,7 @@
 #include "server/auth/bansystem.h"
 #include "dedicated/dedicated.h"
 #include "r2revive/launchcode.h"
+#include "r2revive/queuematch.h"
 
 #include "rapidjson/document.h"
 #include "rapidjson/stringbuffer.h"
@@ -921,6 +922,11 @@ void MasterServerManager::ProcessConnectionlessPacketSigreq1(std::string data)
 			spdlog::info("accepting connection {} (uid={} username={}) with {} bytes of pdata", token, uid, username, pdata.length());
 		else
 			spdlog::info("rejecting connection {} (uid={} username={}) with reason \"{}\"", token, uid, username, reject);
+
+		// R2Revive: in a queue match the gateway sends the team revive-api reserved for this player; the server script
+		// puts them on it when they connect (r2revive/queuematch.cpp).
+		if (reject == "" && obj.HasMember("team") && obj["team"].IsInt())
+			R2R_NoteQueueTeam(uid, obj["team"].GetInt());
 
 		if (reject == "")
 			g_pServerAuthentication->AddRemotePlayer(token, uid, username, pdata);

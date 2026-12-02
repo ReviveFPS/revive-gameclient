@@ -136,6 +136,8 @@ add_library(
     "r2revive/party.cpp"
     "r2revive/party.h"
     "r2revive/partydiag.cpp"
+    "r2revive/queuematch.cpp"
+    "r2revive/queuematch.h"
     "r2revive/replaydiag.cpp"
     "r2revive/serverevents.cpp"
     "r2revive/serverevents.h"
