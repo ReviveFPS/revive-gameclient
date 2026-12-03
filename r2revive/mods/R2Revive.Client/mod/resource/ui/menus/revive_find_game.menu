@@ -664,8 +664,10 @@ resource/ui/menus/revive_find_game.menu
 	PlayerCount
 	{
 		ControlName				Label
-		labelText				"<PlayerCountPlayerCount>"
-		auto_wide_tocontents    1
+		labelText				""
+		// Fixed width, text aligned right: auto_wide_tocontents sized the label to its first text and cut longer counts
+		// to "Players Online...".
+		wide					500
 		tall                    30
 		ypos					40
 		xpos					-540

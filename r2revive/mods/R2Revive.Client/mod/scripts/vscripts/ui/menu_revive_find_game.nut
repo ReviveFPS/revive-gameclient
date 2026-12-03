@@ -138,8 +138,9 @@ void function RvFindGame_Update()
 		RuiSetString( playRui, "playlistNoteName", single )
 
 		int online = ReviveQueue_Online()
+		// Our own text: the stock #PLAYLIST_PLAYERCOUNT_MIXTAPE_SCREEN takes a region and a world count.
 		if ( online >= 0 )
-			Hud_SetText( file.playerCount, "#PLAYLIST_PLAYERCOUNT_MIXTAPE_SCREEN", "", string( online ) )
+			Hud_SetText( file.playerCount, "Players Online: " + online )
 		else
 			Hud_SetText( file.playerCount, "" )
 
