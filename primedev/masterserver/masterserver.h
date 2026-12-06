@@ -150,6 +150,8 @@ enum class MasterServerReportPresenceResult
 	FailedNoRetry,
 	// We failed to even reach the MS.
 	FailedNoConnect,
+	// R2Revive: the answer was not the MS's JSON (a proxy's error page while the MS is down).
+	FailedNotJson,
 	// We failed to add the server because an existing server with the same ip:port exists.
 	FailedDuplicateServer,
 };
@@ -167,6 +169,9 @@ public:
 	};
 
 	const int MAX_REGISTRATION_ATTEMPTS = 5;
+
+	// R2Revive: how long a dedicated server waits before it tries an unreachable MS again.
+	const double UNREACHABLE_RETRY_SECONDS = 10.0;
 
 	// Called to initialise the master server presence reporter's state.
 	void CreatePresence(const ServerPresence* pServerPresence) override;
@@ -195,5 +200,5 @@ protected:
 
 	int m_nNumRegistrationAttempts;
 
-	double m_fNextAddServerAttemptTime;
+	double m_fNextAddServerAttemptTime = 0.0;
 };

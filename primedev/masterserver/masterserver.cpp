@@ -1136,8 +1136,17 @@ void MasterServerPresenceReporter::RunFrame(double flCurrentTime, const ServerPr
 				resultData.serverAuthToken.value().c_str(),
 				sizeof(g_pMasterServerManager->m_sOwnServerAuthToken) - 1);
 			break;
-		case MasterServerReportPresenceResult::FailedNoRetry:
 		case MasterServerReportPresenceResult::FailedNoConnect:
+		case MasterServerReportPresenceResult::FailedNotJson:
+			// R2Revive: a dedicated server that starts while the gateway is down or restarting keeps trying. This does not
+			// count as an attempt: the gateway has not refused anything.
+			if (IsDedicatedServer())
+			{
+				m_fNextAddServerAttemptTime = Plat_FloatTime() + UNREACHABLE_RETRY_SECONDS;
+				break;
+			}
+			[[fallthrough]];
+		case MasterServerReportPresenceResult::FailedNoRetry:
 			// If we failed to connect to the master server, or failed with no retry, stop trying.
 			m_nNumRegistrationAttempts = MAX_REGISTRATION_ATTEMPTS;
 			break;
@@ -1173,6 +1182,14 @@ void MasterServerPresenceReporter::RunFrame(double flCurrentTime, const ServerPr
 		{
 			if (resultData.id)
 			{
+				// R2Revive: a restarted gateway can give a running server a new id. Log it exactly as a registration does:
+				// rvwrap reads the id from these two lines and reports it to revive-api. Never log the auth token.
+				if (*resultData.id != g_pMasterServerManager->m_sOwnServerId)
+				{
+					spdlog::info("Request id: {}", *resultData.id);
+					spdlog::info("Successfully registered the local server to the master server.");
+				}
+
 				strncpy_s(
 					g_pMasterServerManager->m_sOwnServerId,
 					sizeof(g_pMasterServerManager->m_sOwnServerId),
@@ -1288,21 +1305,21 @@ void MasterServerPresenceReporter::InternalAddServer(const ServerPresence* pServ
 				serverAddedJson.Parse(readBuffer.c_str());
 
 				// If we could not parse the JSON or it isn't an object, assume the MS is either wrong or we're completely out of date.
-				// No retry.
+				// No retry, except on dedicated servers (R2Revive, see RunFrame): behind a proxy this is also what a stopped MS gives.
 				if (serverAddedJson.HasParseError())
 				{
 					if (shouldLogError)
 						spdlog::error(
 							"Failed reading masterserver authentication response: encountered parse error \"{}\"",
 							rapidjson::GetParseError_En(serverAddedJson.GetParseError()));
-					return ReturnCleanup(MasterServerReportPresenceResult::FailedNoRetry);
+					return ReturnCleanup(MasterServerReportPresenceResult::FailedNotJson);
 				}
 
 				if (!serverAddedJson.IsObject())
 				{
 					if (shouldLogError)
 						spdlog::error("Failed reading masterserver authentication response: root object is not an object");
-					return ReturnCleanup(MasterServerReportPresenceResult::FailedNoRetry);
+					return ReturnCleanup(MasterServerReportPresenceResult::FailedNotJson);
 				}
 
 				// Log request id for easier debugging when combining with logs on masterserver
