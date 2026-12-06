@@ -19,6 +19,8 @@ public:
 	int m_iPlayerCount;
 	int m_iMaxPlayers;
 
+	bool m_bQueueMatch = false; // R2Revive: rv_queue_match
+
 	ServerPresence() {}
 
 	ServerPresence(const ServerPresence* obj)
@@ -36,6 +38,8 @@ public:
 
 		m_iPlayerCount = obj->m_iPlayerCount;
 		m_iMaxPlayers = obj->m_iMaxPlayers;
+
+		m_bQueueMatch = obj->m_bQueueMatch;
 	}
 };
 

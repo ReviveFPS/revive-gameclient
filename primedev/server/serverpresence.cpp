@@ -9,6 +9,7 @@ ServerPresenceManager* g_pServerPresence;
 
 ConVar* Cvar_hostname;
 static ConVar* Cvar_rv_server_advertised_port = nullptr; // R2Revive
+static ConVar* Cvar_rv_queue_match = nullptr; // R2Revive
 
 // Convert a hex digit char to integer.
 inline int hctod(char c)
@@ -107,6 +108,8 @@ void ServerPresenceManager::CreateConVars()
 	Cvar_ns_report_sp_server_to_masterserver = new ConVar("ns_report_sp_server_to_masterserver", "0", FCVAR_GAMEDLL, "Whether we should report this server to the masterserver, when started in singleplayer");
 	// R2Revive: behind a host that maps ports (container hosting), players connect on a different port than hostport
 	Cvar_rv_server_advertised_port = new ConVar("rv_server_advertised_port", "0", FCVAR_GAMEDLL, "If above 0, the port registered with the master server instead of hostport (the port players connect to behind port mapping)");
+	// R2Revive: rvwrap sets it on servers revive-api placed; the gateway then admits only players the api confirms
+	Cvar_rv_queue_match = new ConVar("rv_queue_match", "0", FCVAR_GAMEDLL, "Registers this server with the gateway as a Revive queue match: only players with a reservation can join");
 	// clang-format on
 }
 
@@ -158,6 +161,8 @@ void ServerPresenceManager::RunFrame(double flCurrentTime)
 	// run on a specified delay
 	if ((flCurrentTime - m_flLastPresenceUpdate) * 1000 < Cvar_ns_server_presence_update_rate->GetFloat())
 		return;
+
+	m_ServerPresence.m_bQueueMatch = Cvar_rv_queue_match->GetBool(); // R2Revive
 
 	// is this the first frame we're updating this presence?
 	if (m_bFirstPresenceUpdate)

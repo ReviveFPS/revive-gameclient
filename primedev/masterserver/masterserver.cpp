@@ -1261,7 +1261,7 @@ void MasterServerPresenceReporter::InternalAddServer(const ServerPresence* pServ
 					CURLOPT_URL,
 					fmt::format(
 						"{}/server/"
-						"add_server?port={}&authPort=udp&name={}&description={}&map={}&playlist={}&maxPlayers={}&password={}",
+						"add_server?port={}&authPort=udp&name={}&description={}&map={}&playlist={}&maxPlayers={}&password={}{}",
 						hostname.c_str(),
 						threadedPresence.m_iPort,
 						nameEscaped,
@@ -1269,7 +1269,8 @@ void MasterServerPresenceReporter::InternalAddServer(const ServerPresence* pServ
 						mapEscaped,
 						playlistEscaped,
 						threadedPresence.m_iMaxPlayers,
-						passwordEscaped)
+						passwordEscaped,
+						threadedPresence.m_bQueueMatch ? "&reviveQueue=1" : "") // R2Revive
 						.c_str());
 
 				curl_free(nameEscaped);
@@ -1428,7 +1429,7 @@ void MasterServerPresenceReporter::InternalUpdateServer(const ServerPresence* pS
 					fmt::format(
 						"{}/server/"
 						"update_values?id={}&port={}&authPort=udp&name={}&description={}&map={}&playlist={}&playerCount={}&"
-						"maxPlayers={}&password={}",
+						"maxPlayers={}&password={}{}",
 						hostname.c_str(),
 						serverId.c_str(),
 						threadedPresence.m_iPort,
@@ -1438,7 +1439,8 @@ void MasterServerPresenceReporter::InternalUpdateServer(const ServerPresence* pS
 						playlistEscaped,
 						threadedPresence.m_iPlayerCount,
 						threadedPresence.m_iMaxPlayers,
-						passwordEscaped)
+						passwordEscaped,
+						threadedPresence.m_bQueueMatch ? "&reviveQueue=1" : "") // R2Revive: a restarted gateway needs it again
 						.c_str());
 
 				curl_free(nameEscaped);
