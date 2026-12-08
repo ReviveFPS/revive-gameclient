@@ -87,6 +87,7 @@ files win). It replaces these Northstar 1.31.14 files with copies whose changes 
 | File | Change |
 | --- | --- |
 | `ui/menu_lobby.nut` | Invite Friends shows in Revive mode and opens `ReviveInviteFriendsMenu`; a Leave Party footer next to Back (RB, shown only in a party, asks first); no Mod Settings button; the server browser button stays open to party members (until the queue they join the leader's server through it); no lobby announcement (Northstar's "Progression can now be enabled!", shown once to every new account) |
+| `ui/menu_search.nut`, `resource/ui/menus/search.menu`, `resource/ui/menus/lobby.menu` (stock files) | the stats panel (below) in the lobby and the search screen; no Networks column on the search screen |
 | `ui/panel_mainmenu.nut` | "Multiplayer on Revive"; no Mod Settings button |
 | `ui/menu_main.nut` | no "+ NORTHSTAR" under the title; the EA token prompt in Revive's words, without Northstar's picture, asked at every start until the answer is Yes (Northstar's Mods menu, where a No could be changed, is gone) |
 | `ui/menu_ingame.nut` | no Mod Settings button in the pause menus |
@@ -99,6 +100,16 @@ files win). It replaces these Northstar 1.31.14 files with copies whose changes 
 `ReviveInviteFriendsMenu` is the game's own friends picker that Respawn built for Networks and never shipped, fed
 from the Revive friends list, with a search box that filters as you type. `ui/revive_link.nut` has the script helpers
 (`ReviveLink_Social`, `ReviveLink_Do`, safe JSON reads). In 2F it takes Northstar.Client's place.
+
+The bottom panel of the lobby and the search screen (stock: the Networks row and chat) is the party's in a party.
+Outside one it shows your recent stats: `ui/revive_stats_panel.nut` and `resource/ui/menus/panels/revive_stats.res`,
+with tabs for the last 1, 10, 100 and 1000 games, a graph of pilot kills and deaths, and K/D, pilot kills, deaths, titan
+kills, wins, losses and W/L %. Beside the K/D, smaller, is how far it is above (green) or below (red) your all-time K/D.
+The mouse over the graph picks the nearest point, rings it on both series and opens a pop-up with that point's own
+numbers (`panels/revive_stats_hover.res`): one game's map, result, mode and kills, a minute of the last game, or the
+average of a group of games. The stats service is not built yet, so every value reads `--` until the launcher sends
+`stats` (the shape is `GameStats` in revive-platform `apps/launcher/src/main/gamelink.ts`). To see it filled, start a
+development launcher with `REVIVE_FAKE_STATS=1`; its last tab stays empty on purpose.
 
 The FOV setting goes to 120 in both modes: `mods\R2Revive.EA\` (EA mode's mod, stock menus otherwise) carries the same
 `video.menu`, and `primedev/r2revive/fovrange.cpp` raises the limit on a typed number from 110 to 120 in client.dll.

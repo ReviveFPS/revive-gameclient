@@ -17,6 +17,10 @@
 			}
 		},
 		{
+			"Path": "ui/revive_stats_panel.nut",
+			"RunOn": "UI"
+		},
+		{
 			"Path": "ui/menu_revive_find_game.nut",
 			"RunOn": "UI",
 			"UICallback": {

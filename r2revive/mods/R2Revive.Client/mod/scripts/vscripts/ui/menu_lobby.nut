@@ -64,7 +64,6 @@ struct
 	var findGameButton
 	var inviteRoomButton
 	var inviteFriendsButton
-	bool leavePartyFooterShown // R2Revive
 	bool findGameIsQueue // R2Revive: Find Game opens the Revive queue's mode picker (else the server browser)
 	var inviteFriendsToNetworkButton
 	var toggleMenuModeButton
@@ -193,18 +192,9 @@ void function InitLobbyMenu()
 	#endif
 
 	InitChatroom( menu )
-	// R2Revive: Revive has no Networks, so the bottom panel (party row and chat) shows only in a party
-	// (LobbyMenuUpdate); its Mute Room footer goes with it.
-	foreach ( InputDef entry in uiGlobal.menuData[ menu ].footerData )
-	{
-		if ( entry.gamepadLabel != "#LB_MUTEROOM" && entry.gamepadLabel != "#LB_UNMUTEROOM" )
-			continue
-		bool functionref() stockCheck = entry.conditionCheckFunc
-		entry.conditionCheckFunc = bool function() : ( stockCheck )
-		{
-			return PartyHasMembers() && ( stockCheck == null || stockCheck() )
-		}
-	}
+	// R2Revive: Revive has no Networks, so the bottom panel (party row and chat) shows only in a party, and your recent
+	// stats take its place outside one (ui/revive_stats_panel.nut; LobbyMenuUpdate keeps it so).
+	ReviveStatsPanel_Init( menu, Hud_GetChild( menu, "GenUpButton" ) )
 
 	file.chatroomMenu = Hud_GetChild( menu, "ChatRoomPanel" )
 	file.chatroomMenu_chatroomWidget = Hud_GetChild( file.chatroomMenu, "ChatRoom" )
@@ -671,7 +661,7 @@ void function OnLobbyMenu_Open()
 	#if VANILLA
 		Hud_Show( file.chatroomMenu )
 	#else
-		Hud_SetVisible( file.chatroomMenu, PartyHasMembers() ) // R2Revive: only in a party (LobbyMenuUpdate keeps it so)
+		ReviveStatsPanel_Update( GetMenu( "LobbyMenu" ) ) // R2Revive: the party's panel, or your stats
 	#endif
 
 	Lobby_RefreshButtons()
@@ -791,15 +781,8 @@ void function LobbyMenuUpdate( var menu )
 		#endif
 		Hud_SetLocked( file.inviteFriendsButton, inPendingOpenInvite )
 		#if !VANILLA
-			// R2Revive: footers are only redrawn on menu changes, and joining or leaving a party is not one. With a
-			// dialog open the footers belong to the dialog; closing it redraws the lobby's.
-			bool inParty = PartyHasMembers()
-			Hud_SetVisible( file.chatroomMenu, inParty ) // no Networks: the bottom panel is the party's
-			if ( inParty != file.leavePartyFooterShown && uiGlobal.activeMenu == menu )
-			{
-				file.leavePartyFooterShown = inParty
-				UpdateFooterOptions()
-			}
+			// R2Revive: the party's panel, or your stats; redraws the footers (Leave Party, Mute Room) when that changes.
+			ReviveStatsPanel_Update( menu )
 		#endif
 
 		bool canGenUp = false
