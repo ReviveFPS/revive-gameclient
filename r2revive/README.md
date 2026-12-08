@@ -122,6 +122,10 @@ target to 144, so `primedev/r2revive/fpscap.cpp` raises that clamp to 1000 (clie
 flag to `fps_max`, so the choice is saved in `profile.cfg`. Playing the game without R2Revive drops the line from
 `profile.cfg` again (the stock `fps_max` is not saved), and R2Revive is back on Auto next time.
 
+The game window and its taskbar button show Titanfall 2's own icon in both modes, so they are not mistaken for the
+Revive launcher. `primedev/r2revive/windowicon.cpp` reads it from the player's `Titanfall2.exe` when the engine makes its
+window (we ship no copy of EA's artwork); `R2ReviveLauncher.exe` itself keeps the Revive icon.
+
 ## The Revive party in the stock lobby (client, Revive mode)
 
 `primedev/r2revive/party.cpp` shows the party the launcher sends in the game's own party UI, with no script changes for

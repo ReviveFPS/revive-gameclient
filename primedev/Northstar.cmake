@@ -144,6 +144,7 @@ add_library(
     "r2revive/statslog.cpp"
     "r2revive/uimgdiag.cpp"
     "r2revive/uimgpairs.cpp"
+    "r2revive/windowicon.cpp"
     "server/auth/bansystem.cpp"
     "server/auth/bansystem.h"
     "server/auth/serverauthentication.cpp"
