@@ -66,7 +66,9 @@ For a release:
 
 1. Raise the version file (client or server).
 2. Add an entry at the top of `release-notes.json`: what changed, in a player's words, one line per change.
-3. Run `powershell -File r2revive\check-release-notes.ps1`.
+3. Run `powershell -File r2revive\check-release-notes.ps1`. To see the notes in the game before they are published,
+   start the development launcher (revive-platform `apps/launcher`, `pnpm start`) with `REVIVE_LOCAL_NOTES=1`: the game
+   then reads this file from your PC.
 4. Commit and push. `.github/workflows/release-notes.yml` publishes the notes to
    `https://launcher.revivefps.com/client/release-notes.json` within a minute, and games show them a few minutes
    later, without a client release.
