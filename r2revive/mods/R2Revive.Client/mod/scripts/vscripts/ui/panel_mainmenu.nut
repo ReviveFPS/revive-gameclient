@@ -49,10 +49,10 @@ void function InitMainMenuPanel()
 	file.menuButtons = GetElementsByClassname( file.menu, "MainMenuButtonClass" )
 	AddEventHandlerToButtonClass( file.menu, "MainMenuButtonClass", UIE_CLICK, MainMenuButton_Activate )
 
+	// R2Revive: one tile, the release notes (panels/spotlight.res has only SpotlightLarge; stock and Northstar filled
+	// three promo tiles here).
 	file.spotlightPanel = Hud_GetChild( file.panel, "SpotlightPanel" )
 	file.spotlightButtons = GetElementsByClassname( file.menu, "SpotlightButtonClass" )
-	foreach ( button in file.spotlightButtons )
-		button.s.link <- ""
 	AddEventHandlerToButtonClass( file.menu, "SpotlightButtonClass", UIE_CLICK, SpotlightButton_Activate )
 
 	file.activeProfile = Hud_GetChild( file.panel, "ActiveProfile" )
@@ -114,9 +114,6 @@ void function InitMainMenuPanel()
 
 	var spotlightLargeButton = Hud_GetChild( file.spotlightPanel, "SpotlightLarge" )
 	spotlightLargeButton.SetNavLeft( file.spButtons[ 0 ] )
-
-	var spotlightSmall0Button = Hud_GetChild( file.spotlightPanel, "SpotlightSmall0" )
-	spotlightSmall0Button.SetNavLeft( file.spButtons[ 0 ] )
 
 	file.buttonData = []
 
@@ -181,6 +178,7 @@ void function OnShowMainMenuPanel()
 		thread UpdatePlayButton( file.fdButton )
 	#endif
 	thread MonitorTrialVersionChange()
+	thread UpdateReleaseNotesTile()
 
 	#if DURANGO_PROG
 		SetLabelRuiText( file.activeProfile, Durango_GetGameDisplayName() )
@@ -911,8 +909,8 @@ void function UpdateCustomMainMenuPromosThreaded()
 	while ( !NSHasCustomMainMenuPromoData() )
 		WaitFrame()
 
+	// R2Revive: the "NEW:" box only. The tiles no longer come from the gateway's promos (UpdateReleaseNotesTile).
 	UpdateWhatsNewData()
-	UpdateSpotlightData()
 }
 
 void function UpdateWhatsNewData()
@@ -936,88 +934,51 @@ void function UpdateWhatsNewData()
 	RuiSetBool( file.whatsNew, "isVisible", isVisible )
 }
 
-void function UpdateSpotlightData()
+// R2Revive: the tile opens the Release Notes screen (menu_revive_release_notes.nut). Under its title it shows the
+// client version the player runs and, once the notes have arrived (revive_release_notes.nut), the newest server
+// version in them. The picture is one of the game's own promo pictures (datatable/spotlight_images.rpak).
+const int RELEASE_NOTES_IMAGE_INDEX = 0
+
+void function UpdateReleaseNotesTile()
 {
-	SetSpotlightButtonData(
-		file.spotlightButtons[ 0 ],
-		expect string( NSGetCustomMainMenuPromoData( eMainMenuPromoDataProperty.largeButtonUrl ) ),
-		expect int( NSGetCustomMainMenuPromoData( eMainMenuPromoDataProperty.largeButtonImageIndex ) ),
-		expect string( NSGetCustomMainMenuPromoData( eMainMenuPromoDataProperty.largeButtonTitle ) ),
-		expect string( NSGetCustomMainMenuPromoData( eMainMenuPromoDataProperty.largeButtonText ) )
-	)
-	SetSpotlightButtonData(
-		file.spotlightButtons[ 1 ],
-		expect string( NSGetCustomMainMenuPromoData( eMainMenuPromoDataProperty.smallButton1Url ) ),
-		expect int( NSGetCustomMainMenuPromoData( eMainMenuPromoDataProperty.smallButton1ImageIndex ) ),
-		expect string( NSGetCustomMainMenuPromoData( eMainMenuPromoDataProperty.smallButton1Title ) )
-	)
-	SetSpotlightButtonData(
-		file.spotlightButtons[ 2 ],
-		expect string( NSGetCustomMainMenuPromoData( eMainMenuPromoDataProperty.smallButton2Url ) ),
-		expect int( NSGetCustomMainMenuPromoData( eMainMenuPromoDataProperty.smallButton2ImageIndex ) ),
-		expect string( NSGetCustomMainMenuPromoData( eMainMenuPromoDataProperty.smallButton2Title ) )
-	)
+	// Northstar waited a frame here too, before anything of its own touched this menu.
+	WaitFrame()
+	ReviveReleaseNotes_Request()
+
+	int shownRevision = -1
+	while ( GetTopNonDialogMenu() == file.menu )
+	{
+		int revision = ReviveReleaseNotes_Revision()
+		if ( revision != shownRevision )
+		{
+			shownRevision = revision
+			SetReleaseNotesTile()
+		}
+
+		WaitFrame()
+	}
 }
 
-void function SetSpotlightButtonData( var button, string link, int imageIndex, string title, string details = "skip" )
+void function SetReleaseNotesTile()
 {
-	var rui = Hud_GetRui( button )
+	var rui = Hud_GetRui( file.spotlightButtons[ 0 ] )
 
 	var dataTable = GetDataTable( $"datatable/spotlight_images.rpak" )
-	asset image = GetDataTableAsset( dataTable, imageIndex, GetDataTableColumnByName( dataTable, "image" ) )
+	asset image = GetDataTableAsset( dataTable, RELEASE_NOTES_IMAGE_INDEX, GetDataTableColumnByName( dataTable, "image" ) )
+
+	string details = "Client " + R2R_GetClientVersion()
+	string serverVersion = ReviveReleaseNotes_NewestVersion( "server" )
+	if ( serverVersion != "" )
+		details += "  |  Server " + serverVersion
 
 	RuiSetImage( rui, "buttonImage", image )
-	RuiSetString( rui, "titleText", title )
+	RuiSetString( rui, "titleText", "RELEASE NOTES" )
+	RuiSetString( rui, "detailsText", details )
 
-	if ( details != "skip" )
-		RuiSetString( rui, "detailsText", details )
-
-	button.s.link = link
 	Hud_SetVisible( file.spotlightPanel, true )
 }
 
 void function SpotlightButton_Activate( var button )
 {
-	string link = expect string( button.s.link )
-
-	if ( link == "" )
-		return
-
-	if ( link.find( "menu:" ) == 0 )
-	{
-		var menu
-
-		switch ( link )
-		{
-			// case "menu:new":
-			// 	menu = GetMenu( "StoreMenu_NewReleases" )
-			// 	break
-
-			case "menu:new":
-			case "menu:weaponskins":
-				menu = GetMenu( "StoreMenu_WeaponSkins" )
-				break
-				// case "menu:limited":
-				// 	menu = GetMenu( "StoreMenu_Limited" )
-				// 	break
-
-			case "menu:sales":
-				menu = GetMenu( "StoreMenu_Sales" )
-				break
-		}
-
-		if ( menu != null )
-		{
-			uiGlobal.menuToOpenFromPromoButton = menu
-			LaunchMP()
-		}
-	}
-	else
-	{
-		// discord links don't work in origin overlay
-		if ( link.find( "https://discord.gg" ) == 0 || link == "https://northstar.tf/discord" || link == "https://northstar.tf/wiki" )
-			LaunchExternalWebBrowser( link, WEBBROWSER_FLAG_FORCEEXTERNAL )
-		else
-			LaunchExternalWebBrowser( link, WEBBROWSER_FLAG_MUTEGAME )
-	}
+	AdvanceMenu( GetMenu( "ReviveReleaseNotesMenu" ) )
 }

@@ -33,7 +33,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: r2revive/client-version.txt
+          sparse-checkout: |
+            r2revive/client-version.txt
+            r2revive/server-version.txt
+            r2revive/release-notes.json
+            r2revive/check-release-notes.ps1
           sparse-checkout-cone-mode: false
       - id: version
         shell: bash
@@ -53,6 +57,12 @@ jobs:
             *)
               echo "the client feed answered HTTP $code"; exit 1 ;;
           esac
+      # No release without its note: the game's Release Notes screen lists every client version
+      # (r2revive/release-notes.json, published by release-notes.yml).
+      - name: Check the release notes
+        if: steps.version.outputs.release == 'true'
+        shell: pwsh
+        run: ./r2revive/check-release-notes.ps1
 
   release:
     needs: check

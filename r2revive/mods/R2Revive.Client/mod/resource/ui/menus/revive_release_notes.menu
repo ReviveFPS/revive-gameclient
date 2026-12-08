@@ -1,0 +1,327 @@
+#base "combo_buttons.res"
+resource/ui/menus/revive_release_notes.menu
+{
+	menu
+	{
+		ControlName				Frame
+		xpos					0
+		ypos					0
+		zpos					3
+		wide					f0
+		tall					f0
+		autoResize				0
+		pinCorner				0
+		visible					1
+		enabled					1
+		PaintBackgroundType		0
+		infocus_bgcolor_override	"0 0 0 0"
+		outoffocus_bgcolor_override	"0 0 0 0"
+
+        Vignette
+        {
+            ControlName             ImagePanel
+            InheritProperties       MenuVignette
+        }
+
+		MenuTitle
+		{
+			ControlName				Label
+			InheritProperties		MenuTitle
+			labelText				"TitleText"
+		}
+
+		ImgTopBar
+		{
+			ControlName				ImagePanel
+			InheritProperties		MenuTopBar
+		}
+
+		MatchmakingStatus
+		{
+			ControlName				CNestedPanel
+			wide					f0
+			tall					f0
+			visible					1
+			controlSettingsFile		"resource/ui/menus/panels/matchmaking_status.res"
+		}
+
+	    //CreditsAvailable
+	    //{
+	    //    ControlName             RuiPanel
+	    //    InheritProperties       CreditsAvailableProperties
+	    //}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+		BtnNote00
+		{
+			ControlName				RuiButton
+			InheritProperties		RuiSmallButton
+			xpos					225
+			ypos					190
+			//navUp					BtnNote19
+			navDown					BtnNote01
+			scriptID				0
+		}
+		BtnNote01
+		{
+			ControlName				RuiButton
+			InheritProperties		RuiSmallButton
+			pin_to_sibling			BtnNote00
+			pin_corner_to_sibling	TOP_LEFT
+			pin_to_sibling_corner	BOTTOM_LEFT
+			navUp					BtnNote00
+			navDown					BtnNote02
+			scriptID				1
+		}
+		BtnNote02
+		{
+			ControlName				RuiButton
+			InheritProperties		RuiSmallButton
+			pin_to_sibling			BtnNote01
+			pin_corner_to_sibling	TOP_LEFT
+			pin_to_sibling_corner	BOTTOM_LEFT
+			navUp					BtnNote01
+			navDown					BtnNote03
+			scriptID				2
+		}
+		BtnNote03
+		{
+			ControlName				RuiButton
+			InheritProperties		RuiSmallButton
+			pin_to_sibling			BtnNote02
+			pin_corner_to_sibling	TOP_LEFT
+			pin_to_sibling_corner	BOTTOM_LEFT
+			navUp					BtnNote02
+			navDown					BtnNote04
+			scriptID				3
+		}
+		BtnNote04
+		{
+			ControlName				RuiButton
+			InheritProperties		RuiSmallButton
+			pin_to_sibling			BtnNote03
+			pin_corner_to_sibling	TOP_LEFT
+			pin_to_sibling_corner	BOTTOM_LEFT
+			navUp					BtnNote03
+			navDown					BtnNote05
+			scriptID				4
+		}
+		BtnNote05
+		{
+			ControlName				RuiButton
+			InheritProperties		RuiSmallButton
+			pin_to_sibling			BtnNote04
+			pin_corner_to_sibling	TOP_LEFT
+			pin_to_sibling_corner	BOTTOM_LEFT
+			navUp					BtnNote04
+			navDown					BtnNote06
+			scriptID				5
+		}
+		BtnNote06
+		{
+			ControlName				RuiButton
+			InheritProperties		RuiSmallButton
+			pin_to_sibling			BtnNote05
+			pin_corner_to_sibling	TOP_LEFT
+			pin_to_sibling_corner	BOTTOM_LEFT
+			navUp					BtnNote05
+			navDown					BtnNote07
+			scriptID				6
+		}
+		BtnNote07
+		{
+			ControlName				RuiButton
+			InheritProperties		RuiSmallButton
+			pin_to_sibling			BtnNote06
+			pin_corner_to_sibling	TOP_LEFT
+			pin_to_sibling_corner	BOTTOM_LEFT
+			navUp					BtnNote06
+			navDown					BtnNote08
+			scriptID				7
+		}
+		BtnNote08
+		{
+			ControlName				RuiButton
+			InheritProperties		RuiSmallButton
+			pin_to_sibling			BtnNote07
+			pin_corner_to_sibling	TOP_LEFT
+			pin_to_sibling_corner	BOTTOM_LEFT
+			navUp					BtnNote07
+			navDown					BtnNote09
+			scriptID				8
+		}
+		BtnNote09
+		{
+			ControlName				RuiButton
+			InheritProperties		RuiSmallButton
+			pin_to_sibling			BtnNote08
+			pin_corner_to_sibling	TOP_LEFT
+			pin_to_sibling_corner	BOTTOM_LEFT
+			navUp					BtnNote08
+			navDown					BtnNote10
+			scriptID				9
+		}
+		BtnNote10
+		{
+			ControlName				RuiButton
+			InheritProperties		RuiSmallButton
+			pin_to_sibling			BtnNote09
+			pin_corner_to_sibling	TOP_LEFT
+			pin_to_sibling_corner	BOTTOM_LEFT
+			navUp					BtnNote09
+			navDown					BtnNote11
+			scriptID				10
+		}
+		BtnNote11
+		{
+			ControlName				RuiButton
+			InheritProperties		RuiSmallButton
+			pin_to_sibling			BtnNote10
+			pin_corner_to_sibling	TOP_LEFT
+			pin_to_sibling_corner	BOTTOM_LEFT
+			navUp					BtnNote10
+			navDown					BtnNote12
+			scriptID				11
+		}
+		BtnNote12
+		{
+			ControlName				RuiButton
+			InheritProperties		RuiSmallButton
+			pin_to_sibling			BtnNote11
+			pin_corner_to_sibling	TOP_LEFT
+			pin_to_sibling_corner	BOTTOM_LEFT
+			navUp					BtnNote11
+			navDown					BtnNote13
+			scriptID				12
+		}
+		BtnNote13
+		{
+			ControlName				RuiButton
+			InheritProperties		RuiSmallButton
+			pin_to_sibling			BtnNote12
+			pin_corner_to_sibling	TOP_LEFT
+			pin_to_sibling_corner	BOTTOM_LEFT
+			navUp					BtnNote12
+			navDown					BtnNote14
+			scriptID				13
+		}
+		BtnNote14
+		{
+			ControlName				RuiButton
+			InheritProperties		RuiSmallButton
+			pin_to_sibling			BtnNote13
+			pin_corner_to_sibling	TOP_LEFT
+			pin_to_sibling_corner	BOTTOM_LEFT
+			navUp					BtnNote13
+			navDown					BtnNote15
+			scriptID				14
+		}
+		BtnNote15
+		{
+			ControlName				RuiButton
+			InheritProperties		RuiSmallButton
+			pin_to_sibling			BtnNote14
+			pin_corner_to_sibling	TOP_LEFT
+			pin_to_sibling_corner	BOTTOM_LEFT
+			navUp					BtnNote14
+			navDown					BtnNote16
+			scriptID				15
+		}
+		BtnNote16
+		{
+			ControlName				RuiButton
+			InheritProperties		RuiSmallButton
+			pin_to_sibling			BtnNote15
+			pin_corner_to_sibling	TOP_LEFT
+			pin_to_sibling_corner	BOTTOM_LEFT
+			navUp					BtnNote15
+			navDown					BtnNote17
+			scriptID				16
+		}
+		BtnNote17
+		{
+			ControlName				RuiButton
+			InheritProperties		RuiSmallButton
+			pin_to_sibling			BtnNote16
+			pin_corner_to_sibling	TOP_LEFT
+			pin_to_sibling_corner	BOTTOM_LEFT
+			navUp					BtnNote16
+			navDown					BtnNote18
+			scriptID				17
+		}
+		BtnNote18
+		{
+			ControlName				RuiButton
+			InheritProperties		RuiSmallButton
+			pin_to_sibling			BtnNote17
+			pin_corner_to_sibling	TOP_LEFT
+			pin_to_sibling_corner	BOTTOM_LEFT
+			navUp					BtnNote17
+			navDown					BtnNote19
+			scriptID				18
+		}
+		BtnNote19
+		{
+			ControlName				RuiButton
+			InheritProperties		RuiSmallButton
+			pin_to_sibling			BtnNote18
+			pin_corner_to_sibling	TOP_LEFT
+			pin_to_sibling_corner	BOTTOM_LEFT
+			navUp					BtnNote18
+			//navDown					BtnNote00
+			scriptID				19
+		}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+        Screen
+        {
+            ControlName		ImagePanel
+			wide					f0
+			tall					f0
+            visible			1
+            scaleImage		1
+            fillColor		"0 0 0 0"
+            drawColor		"0 0 0 0"
+        }
+
+		LabelDetails
+		{
+			ControlName				RuiPanel
+			xpos					775
+			ypos					160
+			tall					800
+//			tall					573
+			wide 					950
+			rui 					"ui/knowledgebase_panel.rpak"
+			wrap					1
+			visible					1
+			zpos					1
+		}
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+		ButtonRowAnchor
+		{
+			ControlName				Label
+			labelText				""
+
+			xpos                    96
+			ypos                    160
+		}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+		ButtonTooltip
+		{
+			ControlName				CNestedPanel
+			InheritProperties		ButtonTooltip
+		}
+
+		FooterButtons
+		{
+			ControlName				CNestedPanel
+			InheritProperties       FooterButtons
+		}
+	}
+}

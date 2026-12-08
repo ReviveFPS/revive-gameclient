@@ -10,6 +10,17 @@
 			"RunOn": "UI"
 		},
 		{
+			"Path": "ui/revive_release_notes.nut",
+			"RunOn": "UI"
+		},
+		{
+			"Path": "ui/menu_revive_release_notes.nut",
+			"RunOn": "UI",
+			"UICallback": {
+				"Before": "AddReviveReleaseNotesMenu"
+			}
+		},
+		{
 			"Path": "ui/revive_queue.nut",
 			"RunOn": "UI",
 			"UICallback": {

@@ -1,0 +1,93 @@
+{
+	"notes": [
+		{
+			"kind": "client",
+			"version": "0.3.7",
+			"date": "2026-12-07",
+			"lines": [
+				"Release notes on the main menu, in place of the three promo tiles. Every client and server release is listed here with its version number."
+			]
+		},
+		{
+			"kind": "client",
+			"version": "0.3.6",
+			"date": "2026-12-07",
+			"lines": [
+				"The game window shows Titanfall 2's own icon again."
+			]
+		},
+		{
+			"kind": "client",
+			"version": "0.3.5",
+			"date": "2026-12-07",
+			"lines": [
+				"A stats panel in the lobby and on the search screen, where Networks used to be. Its values stay empty until Revive's stats service is live."
+			]
+		},
+		{
+			"kind": "server",
+			"version": "0.1.0",
+			"date": "2026-12-06",
+			"lines": [
+				"The first numbered server release.",
+				"Find Game matches for Attrition, Titan Brawl and Last Titan Standing.",
+				"Pilot Hunter kit."
+			]
+		},
+		{
+			"kind": "client",
+			"version": "0.3.4",
+			"date": "2026-12-02",
+			"lines": [
+				"Find Game searches the Revive queue: tick the modes you want and press Play.",
+				"Find Game shows how many players are online."
+			]
+		},
+		{
+			"kind": "client",
+			"version": "0.3.3",
+			"date": "2026-12-02",
+			"lines": [
+				"Your party stands beside you in the lobby."
+			]
+		},
+		{
+			"kind": "client",
+			"version": "0.3.2",
+			"date": "2026-11-30",
+			"lines": [
+				"Networks is hidden in Revive mode.",
+				"Clearer messages when signing in to Revive fails."
+			]
+		},
+		{
+			"kind": "client",
+			"version": "0.3.1",
+			"date": "2026-11-30",
+			"lines": [
+				"Pilot Hunter, a new Kit 1 choice: a second primary weapon in place of the anti-titan weapon, with holster and draw times halved.",
+				"Party invites show up in the game: hold Y to accept, hold N to dismiss.",
+				"Add a party member as a friend from the lobby's party row."
+			]
+		},
+		{
+			"kind": "client",
+			"version": "0.3.0",
+			"date": "2026-11-28",
+			"lines": [
+				"Your Revive party shows in the lobby, with party chat and Leave Party.",
+				"Frame rates above 144 and a Max FPS setting in Video settings."
+			]
+		},
+		{
+			"kind": "client",
+			"version": "0.2.0",
+			"date": "2026-11-28",
+			"lines": [
+				"Invite Friends in the lobby, with your Revive friends.",
+				"EA mode: play on EA's servers from the Revive launcher.",
+				"Field of view up to 120 in Video settings."
+			]
+		}
+	]
+}

@@ -1,0 +1,63 @@
+# R2Revive: publishes the release notes (r2revive/release-notes.json) to the client feed whenever they change on
+# main: https://launcher.revivefps.com/client/release-notes.json. The game reads that copy from its main menu's
+# Release Notes tile (R2Revive.Client ui/revive_release_notes.nut), so a new note shows within minutes and a server
+# release needs no client release to be listed.
+#
+# r2revive/check-release-notes.ps1 runs first and stops a bad file: wrong order, a version without a note, text the
+# game would misread.
+#
+# The role is the client release role: it may write under client/ and is
+# trusted only from this repo's main branch.
+name: Release notes
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - r2revive/release-notes.json
+      - r2revive/client-version.txt
+      - r2revive/server-version.txt
+      - r2revive/check-release-notes.ps1
+      - .github/workflows/release-notes.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-notes
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # the release role trusts only this repo's main branch
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            r2revive/client-version.txt
+            r2revive/server-version.txt
+            r2revive/release-notes.json
+            r2revive/check-release-notes.ps1
+          sparse-checkout-cone-mode: false
+      - name: Check the notes
+        shell: pwsh
+        run: ./r2revive/check-release-notes.ps1
+      - uses: aws-actions/configure-aws-credentials@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          role-to-assume: ${{ vars.AWS_RELEASE_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Publish
+        if: github.ref == 'refs/heads/main'
+        run: >
+          aws s3 cp r2revive/release-notes.json
+          s3://${{ vars.REVIVE_UPDATES_BUCKET }}/client/release-notes.json
+          --content-type application/json
+          --cache-control "public, max-age=60"
+      - name: Summary
+        if: github.ref == 'refs/heads/main'
+        run: echo "Release notes published. Games show them within a few minutes." >> "$GITHUB_STEP_SUMMARY"

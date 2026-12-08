@@ -48,6 +48,45 @@ DLL (`primedev/Northstar.cmake` generates `r2r_client_version.h` and puts a copy
 the launcher's stage-client checks). revive-gateway refuses clients older than `ATLAS_REVIVE_MIN_CLIENT_VERSION`.
 Raise the version for every client release; the Revive launcher's `pnpm release-client` publishes it.
 
+## Release notes and version numbers
+
+The client and the server each have a version number, and every release of either has a note players can read in the
+game: in Revive mode the main menu has one tile, **Release Notes**, where the three promo tiles were. It shows the
+client version the player runs and the newest server version, and opens a screen with one button per release
+("Client 0.3.7", "Server 0.1.0", newest first, the latest 20) and that release's notes beside it.
+
+| File | What it holds |
+|---|---|
+| `r2revive/client-version.txt` | The client's version. Raising it on `main` releases the client. |
+| `r2revive/server-version.txt` | The game server's version. revive-gameserver's `push-gameserver-image.ps1` puts it at the end of the image tag (`...-v0.1.1`). |
+| `r2revive/release-notes.json` | The notes: one entry per release, `kind` (`client` or `server`), `version`, `date`, `lines`. Newest at the top. |
+| `r2revive/check-release-notes.ps1` | Checks the notes. Run it after editing them. |
+
+For a release:
+
+1. Raise the version file (client or server).
+2. Add an entry at the top of `release-notes.json`: what changed, in a player's words, one line per change.
+3. Run `powershell -File r2revive\check-release-notes.ps1`.
+4. Commit and push. `.github/workflows/release-notes.yml` publishes the notes to
+   `https://launcher.revivefps.com/client/release-notes.json` within a minute, and games show them a few minutes
+   later, without a client release.
+
+A release cannot go out without its note: `release-client.yml` runs the check before a client release, and
+`push-gameserver-image.ps1` before a server release (it also refuses a server version that another image already
+carries). Server-side changes outside the game server image (revive-api, revive-gateway) that players notice get a
+server version and a note the same way; only the image tag is missing then.
+
+The rules the check enforces: newest first (dates never go up, each kind's versions go down); lines are plain ASCII,
+at most 300 characters and 30 per release, without `%` or a backtick (the game's text boxes read both as formatting
+codes); both current versions have an entry.
+
+In the game: `R2Revive.Client` `ui/revive_release_notes.nut` downloads the published file with Northstar's script HTTP
+when the main menu shows (again after 5 minutes; a failed refresh keeps the copy it has), `ui/panel_mainmenu.nut`
+fills the tile (`panels/spotlight.res` keeps only the stock large tile; its picture is one of the game's own promo
+pictures, `RELEASE_NOTES_IMAGE_INDEX`), and `ui/menu_revive_release_notes.nut` with
+`resource/ui/menus/revive_release_notes.menu` is the screen: the stock FAQ screen's layout, which Respawn used for its
+own patch notes. EA mode keeps EA's own tiles.
+
 ## Network diagnostics (`rv_netdiag 1`)
 
 For finding the cause of ping spikes; off by default and never part of the match telemetry.
