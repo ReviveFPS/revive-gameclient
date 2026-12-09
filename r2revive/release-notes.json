@@ -1,6 +1,14 @@
 {
 	"notes": [
 		{
+			"kind": "server",
+			"version": "0.1.1",
+			"date": "2026-12-09",
+			"lines": [
+				"Test matches measure how smoothly each player moves on the server, and can switch how often the server sends updates, to track down choppy movement."
+			]
+		},
+		{
 			"kind": "client",
 			"version": "0.3.8",
 			"date": "2026-12-09",

@@ -16,7 +16,8 @@
 //   frames  once a second: frames run, the time between frames (avg, max) and the time a frame's work took (avg, max),
 //           and how many gaps were stalls (over STALL_SECONDS)
 //   stall   at once, for every gap between frames over STALL_SECONDS
-//   others  from scripts through R2R_NetDiag (the server mod adds each player's latency once a second)
+//   others  from scripts through R2R_NetDiag (the server mod adds each player's latency once a second, and each
+//           update-rate switch: R2R_SetUpdateRate below)
 // At one line a second the file grows about 1 MB per 15 minutes.
 
 namespace
@@ -210,6 +211,73 @@ ADD_SQFUNC(
 	line.append(json, 1, std::string::npos);
 	WriteLine(s, line);
 	return SQRESULT_NULL;
+}
+
+// Switching the update rate during a test match (R2Revive.Server r2revive_updaterate.nut, rv_updaterate), to compare
+// rates with the same players on the same connections. rvwrap sets sv_updaterate_mp and sv_minupdaterate to one rate
+// (RV_UPDATERATE) at start; this sets both again, so every player gets the new rate whatever cl_updaterate_mp asks for.
+// Only on a dedicated server with rv_netdiag on, never in a normal match.
+namespace
+{
+	// Seconds of history the kill replay needs (revive-gameserver RV_REPLAY_SECONDS). sv_max_snapshots_multiplayer is
+	// fixed when the map loads, so a higher rate covers fewer seconds with the same snapshots.
+	constexpr int REPLAY_SECONDS_NEEDED = 15;
+
+	// Empty when the rate can be used, otherwise why not.
+	std::string UpdateRateProblem(int rate)
+	{
+		if (!IsDedicatedServer())
+			return "only on a dedicated server";
+		if (!Enabled())
+			return "only while network diagnostics (rv_netdiag) are on";
+		if (rate <= 0 || 60 % rate != 0)
+			return "the rate must divide the 60 Hz tick: 10, 12, 15, 20, 30 or 60";
+		ConVar* snapshots = g_pCVar->FindVar("sv_max_snapshots_multiplayer");
+		if (snapshots && rate * REPLAY_SECONDS_NEEDED > snapshots->GetInt())
+			return fmt::format(
+				"the server keeps {} snapshots, {} s at {} a second; the kill replay needs {} s, so {} a second at most",
+				snapshots->GetInt(),
+				snapshots->GetInt() / rate,
+				rate,
+				REPLAY_SECONDS_NEEDED,
+				snapshots->GetInt() / REPLAY_SECONDS_NEEDED);
+		return "";
+	}
+} // namespace
+
+// int function R2R_UpdateRate()
+ADD_SQFUNC("int", R2R_UpdateRate, "", "Snapshots a second the server sends each player (sv_updaterate_mp)", ScriptContext::SERVER)
+{
+	ConVar* rate = g_pCVar->FindVar("sv_updaterate_mp");
+	g_pSquirrel[context]->pushinteger(sqvm, rate ? rate->GetInt() : 0);
+	return SQRESULT_NOTNULL;
+}
+
+// string function R2R_SetUpdateRate( int rate )
+ADD_SQFUNC(
+	"string",
+	R2R_SetUpdateRate,
+	"int rate",
+	"Sets the snapshots a second sent to every player (sv_updaterate_mp and sv_minupdaterate); only with rv_netdiag on. Returns \"\" when "
+	"set, otherwise why not",
+	ScriptContext::SERVER)
+{
+	const int rate = g_pSquirrel[context]->getinteger(sqvm, 1);
+	std::string problem = UpdateRateProblem(rate);
+	ConVar* updateRate = g_pCVar->FindVar("sv_updaterate_mp");
+	ConVar* minRate = g_pCVar->FindVar("sv_minupdaterate");
+	if (problem.empty() && (!updateRate || !minRate))
+		problem = "the engine has no sv_updaterate_mp or sv_minupdaterate";
+
+	if (problem.empty())
+	{
+		const int before = updateRate->GetInt();
+		updateRate->SetValue(rate);
+		minRate->SetValue(rate);
+		spdlog::info("[R2Revive] update rate {} -> {} a second", before, rate);
+	}
+	g_pSquirrel[context]->pushstring(sqvm, problem.c_str(), -1);
+	return SQRESULT_NOTNULL;
 }
 
 ON_DLL_LOAD_RELIESON("engine.dll", R2ReviveNetDiag, ConVar, (CModule module))
