@@ -2,6 +2,15 @@
 	"notes": [
 		{
 			"kind": "client",
+			"version": "0.3.8",
+			"date": "2026-12-09",
+			"lines": [
+				"Fixed a crash when another program's overlay appeared over the game.",
+				"The party line-up in the lobby now shows a pilot for every party member, not only a titan."
+			]
+		},
+		{
+			"kind": "client",
 			"version": "0.3.7",
 			"date": "2026-12-07",
 			"lines": [

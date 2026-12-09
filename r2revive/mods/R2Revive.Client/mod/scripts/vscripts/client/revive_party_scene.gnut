@@ -19,8 +19,8 @@ global function RvPartyScene_ClientInit
 //   { "v": 1,
 //     "pilot": { "suit", "race", "camo", "primary", "mods": [ ... ], "weaponSkin", "weaponCamo" },
 //     "titan": { "setFile", "skin", "camo", "decal", "primary", "weaponCamo" } }
-// Looks come from other players, so each value is checked before use (known titan set files, weapon name prefixes,
-// index ranges) and a model that still fails to build is left out.
+// Looks come from other players, so each value is checked before use (known suits and titan set files, weapon name
+// prefixes, index ranges) and a model that still fails to build is left out.
 
 // Camera mode (place the camera by hand, then save it for this party size):
 //   script_client RvPartyScene_CamMode()     on/off. W S forward/back, A D left/right, Space up, C down,
@@ -604,6 +604,8 @@ RvMemberLook function RvScene_LookOrStandIn( var look, int n )
 			result.titanPrimary = standIn.titanPrimary
 			result.titanWeaponCamo = standIn.titanWeaponCamo
 		}
+		if ( !result.hasPilot || !result.hasTitan )
+			printt( "RvPartyScene: member " + n + " has no usable stand-in either (pilot suit '" + standIn.suit + "', titan '" + standIn.titanSetFile + "'): that model is left out" )
 	}
 	return result
 }
@@ -637,7 +639,7 @@ RvMemberLook function RvScene_ReadLook( var look )
 			result.primary = ""
 		// GetSuitAndGenderBasedSetFile asserts on any other race.
 		bool knownRace = result.race == "race_human_male" || result.race == "race_human_female"
-		result.hasPilot = knownRace && RvScene_IsName( result.suit ) && result.suit.find( "pilot_" ) == 0
+		result.hasPilot = knownRace && RvScene_IsKnownSuit( result.suit )
 	}
 
 	var titan = RvScene_Field( look, "titan" )
@@ -693,6 +695,24 @@ bool function RvScene_IsName( string name )
 			return false
 	}
 	return true
+}
+
+// The pilot suits: the loadout's bare suit name, which GetSuitAndGenderBasedSetFile turns into "pilot_<suit>_<gender>"
+// (_items.nut lists the set files). Client 0.3.3 to 0.3.7 wanted a "pilot_" prefix here, so no extra pilot was ever built.
+bool function RvScene_IsKnownSuit( string suit )
+{
+	switch ( suit )
+	{
+		case "medium":
+		case "geist":
+		case "stalker":
+		case "light":
+		case "heavy":
+		case "grapple":
+		case "nomad":
+			return true
+	}
+	return false
 }
 
 // The titan set files the stock lobby shows (sh_menu_models.gnut background idles), primes included.

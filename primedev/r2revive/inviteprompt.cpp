@@ -17,8 +17,8 @@
 // Keys: Y and N are fixed (decided 2026-11-26). Y is a chat key for many players (`say` or `say_team`) and the lobby's
 // Toggle Progression footer, so while a prompt shows the game window's key-down and key-up messages for Y and N are
 // taken here and never reach the game. Typed characters (WM_CHAR) still pass, so typing a y or n in an open chat box
-// still works; only a 2-second hold acts. The window procedure is subclassed once the window exists and checked
-// again every second, in case the game puts its own back.
+// still works; only a 2-second hold acts. The window procedure is subclassed once per window, as soon as the window
+// exists, and never again on that window: see HookWindow.
 
 namespace
 {
@@ -62,6 +62,7 @@ namespace
 	HWND g_window = nullptr;
 	WNDPROC g_previousProc = nullptr;
 	bool g_unicode = true;
+	bool g_otherHookLogged = false; // the note that another program hooked the window after us is written once per window
 	uint64_t g_frame = 0;
 
 	int64_t NowUnixMs()
@@ -176,7 +177,16 @@ namespace
 		return TRUE;
 	}
 
-	// Puts PromptWndProc in front of the game window's procedure, once, and again if something replaced it.
+	LONG_PTR CurrentProc()
+	{
+		return g_unicode ? GetWindowLongPtrW(g_window, GWLP_WNDPROC) : GetWindowLongPtrA(g_window, GWLP_WNDPROC);
+	}
+
+	// Puts PromptWndProc in front of the game window's procedure, once per window. A program that subclasses the window
+	// after us keeps PromptWndProc as its own previous procedure, so we still see every message. Going back in front of
+	// it would make the two call each other until the stack runs out: that crashed the game on 2026-12-08 with
+	// a third-party overlay when its hotkey was pressed. Earlier builds
+	// re-hooked every second; no session before that ever needed it (the game never put its own procedure back).
 	void HookWindow()
 	{
 		if (g_window && !IsWindow(g_window))
@@ -184,16 +194,24 @@ namespace
 			g_window = nullptr;
 			g_previousProc = nullptr;
 		}
-		if (!g_window)
+		if (g_window)
 		{
-			HWND found = nullptr;
-			EnumWindows(FindGameWindow, reinterpret_cast<LPARAM>(&found));
-			if (!found)
-				return;
-			g_window = found;
-			g_unicode = IsWindowUnicode(found) != FALSE;
+			if (!g_otherHookLogged && CurrentProc() != reinterpret_cast<LONG_PTR>(PromptWndProc))
+			{
+				g_otherHookLogged = true;
+				spdlog::info("[R2Revive] invite prompt: another program hooked the game window after us (an overlay?); left as it is");
+			}
+			return;
 		}
-		const LONG_PTR current = g_unicode ? GetWindowLongPtrW(g_window, GWLP_WNDPROC) : GetWindowLongPtrA(g_window, GWLP_WNDPROC);
+
+		HWND found = nullptr;
+		EnumWindows(FindGameWindow, reinterpret_cast<LPARAM>(&found));
+		if (!found)
+			return;
+		g_window = found;
+		g_unicode = IsWindowUnicode(found) != FALSE;
+		g_otherHookLogged = false;
+		const LONG_PTR current = CurrentProc();
 		if (current == reinterpret_cast<LONG_PTR>(PromptWndProc))
 			return;
 		g_previousProc = reinterpret_cast<WNDPROC>(current);
