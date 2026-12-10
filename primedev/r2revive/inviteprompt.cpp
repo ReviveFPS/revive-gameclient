@@ -14,9 +14,8 @@
 // menus (the title screen and the lobby) and client/revive_invite_prompt.gnut on the HUD in a match. This file decides
 // what they show and handles the keys.
 //
-// Keys: Y and N are fixed (decided 2026-11-26). Y is a chat key for many players (`say` or `say_team`) and the lobby's
-// Toggle Progression footer, so while a prompt shows the game window's key-down and key-up messages for Y and N are
-// taken here and never reach the game. Typed characters (WM_CHAR) still pass, so typing a y or n in an open chat box
+// Keys: Y and N are fixed (decided 2026-11-26). Y is a chat key for many players (`say` or `say_team`), so while a
+// prompt shows the game window's key-down and key-up messages for Y and N are taken here and never reach the game. Typed characters (WM_CHAR) still pass, so typing a y or n in an open chat box
 // still works; only a 2-second hold acts. The window procedure is subclassed once per window, as soon as the window
 // exists, and never again on that window: see HookWindow.
 

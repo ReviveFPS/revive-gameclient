@@ -187,8 +187,13 @@ void function InitLobbyMenu()
 	AddMenuFooterOption( menu, BUTTON_BACK, "#BACK_BUTTON_POSTGAME_REPORT", "#POSTGAME_REPORT", OpenPostGameMenu, IsPostGameMenuValid )
 	AddMenuFooterOption( menu, BUTTON_TRIGGER_RIGHT, "#R_TRIGGER_CHAT", "", null, IsVoiceChatPushToTalk )
 	#if !VANILLA
-		// Client side progression toggle
-		AddMenuFooterOption( menu, BUTTON_Y, "#Y_BUTTON_TOGGLE_PROGRESSION", "#TOGGLE_PROGRESSION", ShowToggleProgressionDialog )
+		// R2Revive: no Toggle Progression footer (Northstar's Y button). Revive has every item unlocked and its own ranks
+		// and badges, and switching progression on locks items by the stock level and resets every loadout that holds
+		// one. The setting is kept in the player profile and sent to each server on joining (Northstar.CustomServers
+		// sh_progression.nut), and the menus read it to show items as locked, so it is switched off here in case an
+		// older client or the console switched it on. Revive servers ignore the command anyway
+		// (R2Revive.Gameplay revive_progression_off.nut).
+		SetConVarBool( "ns_progression_enabled", false )
 	#endif
 
 	InitChatroom( menu )
@@ -242,65 +247,6 @@ void function InitLobbyMenu()
 	RegisterSignal( "PutPlayerInMatchmakingAfterDelay" )
 	RegisterSignal( "CancelRestartingMatchmaking" )
 	RegisterSignal( "LeaveParty" )
-}
-
-void function ShowToggleProgressionDialog( var button )
-{
-	#if VANILLA
-		DialogData dialogData
-		dialogData.menu = GetMenu( "AnnouncementDialog" )
-		dialogData.header = "#PROGRESSION_TOGGLE_ENABLED_HEADER"
-		dialogData.message = "#PROGRESSION_TOGGLE_VANILLA"
-		dialogData.image = $"ui/menu/common/dialog_announcement_1"
-	#else
-		bool enabled = Progression_GetPreference()
-
-		DialogData dialogData
-		dialogData.menu = GetMenu( "AnnouncementDialog" )
-		dialogData.header = enabled ? "#PROGRESSION_TOGGLE_ENABLED_HEADER" : "#PROGRESSION_TOGGLE_DISABLED_HEADER"
-		dialogData.message = enabled ? "#PROGRESSION_TOGGLE_ENABLED_BODY" : "#PROGRESSION_TOGGLE_DISABLED_BODY"
-		dialogData.image = $"ui/menu/common/dialog_announcement_1"
-
-		AddDialogButton( dialogData, "#NO" )
-		AddDialogButton( dialogData, "#YES", enabled ? DisableProgression : EnableProgression )
-	#endif
-
-	OpenDialog( dialogData )
-}
-
-void function EnableProgression()
-{
-	Progression_SetPreference( true )
-
-	// update the cache just in case something changed
-	UpdateCachedLoadouts_Delayed()
-
-	DialogData dialogData
-	dialogData.menu = GetMenu( "AnnouncementDialog" )
-	dialogData.header = "#PROGRESSION_ENABLED_HEADER"
-	dialogData.message = "#PROGRESSION_ENABLED_BODY"
-	dialogData.image = $"ui/menu/common/dialog_announcement_1"
-
-	AddDialogButton( dialogData, "#OK" )
-
-	EmitUISound( "UI_Menu_Item_Purchased_Stinger" )
-
-	OpenDialog( dialogData )
-}
-
-void function DisableProgression()
-{
-	Progression_SetPreference( false )
-
-	DialogData dialogData
-	dialogData.menu = GetMenu( "AnnouncementDialog" )
-	dialogData.header = "#PROGRESSION_DISABLED_HEADER"
-	dialogData.message = "#PROGRESSION_DISABLED_BODY"
-	dialogData.image = $"ui/menu/common/dialog_announcement_1"
-
-	AddDialogButton( dialogData, "#OK" )
-
-	OpenDialog( dialogData )
 }
 
 void function SetupComboButtonTest( var menu )

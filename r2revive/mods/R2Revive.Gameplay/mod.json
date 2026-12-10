@@ -20,6 +20,13 @@
 			"ServerCallback": {
 				"Before": "PilotHunter_Init"
 			}
+		},
+		{
+			"Path": "revive_progression_off.nut",
+			"RunOn": "SERVER && MP",
+			"ServerCallback": {
+				"After": "ReviveProgressionOff_Init"
+			}
 		}
 	]
 }

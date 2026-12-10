@@ -127,7 +127,7 @@ files win). It replaces these Northstar 1.31.14 files with copies whose changes 
 
 | File | Change |
 | --- | --- |
-| `ui/menu_lobby.nut` | Invite Friends shows in Revive mode and opens `ReviveInviteFriendsMenu`; a Leave Party footer next to Back (RB, shown only in a party, asks first); no Mod Settings button; the server browser button stays open to party members (until the queue they join the leader's server through it); no lobby announcement (Northstar's "Progression can now be enabled!", shown once to every new account) |
+| `ui/menu_lobby.nut` | Invite Friends shows in Revive mode and opens `ReviveInviteFriendsMenu`; a Leave Party footer next to Back (RB, shown only in a party, asks first); no Mod Settings button; the server browser button stays open to party members (until the queue they join the leader's server through it); no lobby announcement (Northstar's "Progression can now be enabled!", shown once to every new account); no Toggle Progression footer (Northstar's Y button), and `ns_progression_enabled` is switched off when the lobby loads (Revive has everything unlocked; switching it on locked items by the stock level and reset loadouts holding them) |
 | `ui/menu_search.nut`, `resource/ui/menus/search.menu`, `resource/ui/menus/lobby.menu` (stock files) | the stats panel (below) in the lobby and the search screen; no Networks column on the search screen |
 | `ui/panel_mainmenu.nut` | "Multiplayer on Revive"; no Mod Settings button |
 | `ui/menu_main.nut` | no "+ NORTHSTAR" under the title; the EA token prompt in Revive's words, without Northstar's picture, asked at every start until the answer is Yes (Northstar's Mods menu, where a No could be changed, is gone) |
@@ -203,7 +203,7 @@ declines the invitation. Left untouched for 20 seconds the prompt declines the i
 drains meanwhile); outside the game an invitation waits in the launcher until answered or expired (5 minutes, api). `primedev/r2revive/inviteprompt.cpp` picks the newest open invitation (party.cpp passes it the
 launcher's `invites`), times the hold and returns the `accept-invite` or `decline-invite` action, which party.cpp sends;
 a refusal is written into the lobby's chat box. While a prompt shows, the game window's key-down and key-up messages
-for Y and N are taken before the game sees them (Y is a chat key and the lobby's Toggle Progression); typed characters
+for Y and N are taken before the game sees them (Y is a chat key for many players); typed characters
 still reach an open chat box. Scripts draw it from `R2R_InvitePromptTitle()`, `R2R_InvitePromptKey()`,
 `R2R_InvitePromptProgress()` and `R2R_InvitePromptTimeLeft()`: `ui/revive_invite_prompt.nut` with `resource/ui/menus/revive_invite_prompt.menu` in the
 menus and the lobby (a panel outside the menu stack, like the stock notifications), `client/revive_invite_prompt.gnut`
@@ -264,6 +264,13 @@ and draws in half its time; Quick Swap's holster scale (`weaponFastHolsterScale`
 
 Copied files mark their changes with `R2Revive: Pilot Hunter`; when the pinned Northstar version moves, diff the
 copies against the new Northstar files.
+
+**Progression stays off** (`revive_progression_off.nut`, servers only): the server ignores the client command
+`ns_progression`, so no player can switch Northstar's progression on. With it on, `everything_unlocked` stopped
+counting for that player: items locked by the stock level, every loadout holding a locked item was reset (Pilot
+Hunter unlocks at level 30), and level-ups handed out random unlocks. The handler replaces Northstar's entry in
+`svGlobal.clientCommandCallbacks` from an `After` callback, so it needs no copy of `sh_progression.nut`. The client
+side (no footer, the setting switched off) is in R2Revive.Client's `ui/menu_lobby.nut`.
 
 ### Kit icons (`rpak\`)
 
