@@ -2,6 +2,15 @@
 	"notes": [
 		{
 			"kind": "server",
+			"version": "0.1.2",
+			"date": "2026-12-09",
+			"lines": [
+				"Servers no longer compress game traffic. A known Northstar problem links that compression to other players looking choppy, and the game itself never used it.",
+				"Test matches record how evenly each player's movement reaches the server, and can switch compression back on to compare."
+			]
+		},
+		{
+			"kind": "server",
 			"version": "0.1.1",
 			"date": "2026-12-09",
 			"lines": [
