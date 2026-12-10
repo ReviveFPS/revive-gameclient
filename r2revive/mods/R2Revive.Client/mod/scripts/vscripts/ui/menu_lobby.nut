@@ -198,6 +198,9 @@ void function InitLobbyMenu()
 
 	file.chatroomMenu = Hud_GetChild( menu, "ChatRoomPanel" )
 	file.chatroomMenu_chatroomWidget = Hud_GetChild( file.chatroomMenu, "ChatRoom" )
+	// R2Revive: no Happy Hour merits in Revive, so hide the stock status line ("Congrats! Happy Hour merits collected
+	// today.") that chatroom.nut keeps writing into the party panel. Nothing in script shows it again.
+	Hud_Hide( Hud_GetChild( file.chatroomMenu, "HappyHourTimeLeft" ) )
 	file.genUpButton = Hud_GetChild( menu, "GenUpButton" )
 
 	SetupComboButtonTest( menu )

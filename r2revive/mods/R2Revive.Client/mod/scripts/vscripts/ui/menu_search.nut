@@ -56,6 +56,8 @@ void function InitSearchMenu()
 
 	file.chatroomMenu = Hud_GetChild( menu, "ChatRoomPanel" )
 	file.chatroomMenu_chatroomWidget = Hud_GetChild( file.chatroomMenu, "ChatRoom" )
+	// R2Revive: no Happy Hour merits in Revive (see menu_lobby.nut)
+	Hud_Hide( Hud_GetChild( file.chatroomMenu, "HappyHourTimeLeft" ) )
 
 	CreateButtons( menu )
 
