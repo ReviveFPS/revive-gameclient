@@ -104,8 +104,12 @@ void function OnMainMenu_Open()
 	}
 
 	// do agree to ns remote auth dialog
-	// R2Revive: asked until the answer is Yes (Northstar asked only while undecided: 2, "No", counted as decided)
-	if ( GetConVarInt( "ns_has_agreed_to_send_token" ) != NS_AGREED_TO_SEND_TOKEN )
+	// R2Revive: asked until the answer is Yes (Northstar asked only while undecided: 2, "No", counted as decided).
+	// Not asked when the player agreed in the Revive launcher (-rv_token_consent: they linked their EA account there);
+	// clientauthhooks.cpp saves that as Yes and signs in right away, so there is nothing to restart.
+	if ( Dev_CommandLineHasParm( "-rv_token_consent" ) )
+		SetConVarInt( "ns_has_agreed_to_send_token", NS_AGREED_TO_SEND_TOKEN )
+	else if ( GetConVarInt( "ns_has_agreed_to_send_token" ) != NS_AGREED_TO_SEND_TOKEN )
 		NorthstarMasterServerAuthDialog()
 
 	#if PC_PROG

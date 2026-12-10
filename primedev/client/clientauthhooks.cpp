@@ -10,6 +10,16 @@ const int NOT_DECIDED_TO_SEND_TOKEN = 0;
 const int AGREED_TO_SEND_TOKEN = 1;
 const int DISAGREED_TO_SEND_TOKEN = 2;
 
+// R2Revive: the player agreed in the Revive launcher to send their EA token to Revive's gateway (they linked their EA
+// account there; the launcher passes -rv_token_consent only then). Counts as "Yes" to the question in the main menu,
+// so the first start signs in without asking and without a restart. A fixed flag, not a secret: the gateway address
+// never comes from the command line, so the token can only go to the gateway in the profile's configs.
+static bool R2R_LauncherTokenConsent()
+{
+	static const bool consent = strstr(GetCommandLineA(), "-rv_token_consent") != nullptr;
+	return consent;
+}
+
 static void (*__fastcall o_pAuthWithStryder)(void* a1) = nullptr;
 static void __fastcall h_AuthWithStryder(void* a1)
 {
@@ -20,6 +30,10 @@ static void __fastcall h_AuthWithStryder(void* a1)
 		o_pAuthWithStryder(a1);
 		return;
 	}
+
+	// R2Revive: the launcher's consent is the answer; saved like a Yes in the menu (profile.cfg)
+	if (R2R_LauncherTokenConsent() && Cvar_ns_has_agreed_to_send_token->GetInt() != AGREED_TO_SEND_TOKEN)
+		Cvar_ns_has_agreed_to_send_token->SetValue(AGREED_TO_SEND_TOKEN);
 
 	// game will call this forever, until it gets a valid auth key
 	// so, we need to manually invalidate our key until we're authed with northstar, then we'll allow game to auth with stryder
