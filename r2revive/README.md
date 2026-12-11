@@ -25,7 +25,7 @@ telemetry. Two parts:
   - `r2revive_server.nut`: the match itself (clients connecting and leaving, game states, player, NPC and titan
     kills, titan dooms, assists, team scores, the scoreboard) and the ruleset.
   - `r2revive_players.nut`: per player: ping samples (once a second in play, summed up into the scoreboard row),
-    spawns with the loadout, titan calls, landings, embarks, disembarks and ejects, and what a player was doing at a
+    spawns, titan calls, landings, embarks, disembarks and ejects, and what a player was doing at a
     kill (view direction, titan state, eject flight and the rest).
   - `r2revive_combat.nut`: shots (the weapon-attack hook), hits (the post-damage callbacks; one `damage` line per hit
     on a player or titan, counters only for other AI) and the `life_end` line with each life's counters. These run
