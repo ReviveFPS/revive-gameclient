@@ -19,15 +19,25 @@ The game folder defaults to `C:\Program Files\EA Games\Titanfall2`; set `TF2_DIR
 On a Revive dedicated server (`-dedicated`, run by `revive-gameserver`) R2Revive records every match as trusted
 telemetry. Two parts:
 
-- `server-mods\R2Revive.Server\`: a `SERVER && MP` script hooking the server's callbacks (clients connecting and
-  leaving, game states, player, NPC and titan kills, titan dooms, assists) and polling team scores. It builds each event
-  and calls the native functions below. Server mods live in `server-mods\`, not `mods\`, so `install.cmd` and the
-  test-client profile never copy them to a client.
+- `server-mods\R2Revive.Server\`: `SERVER && MP` scripts hooking the server's callbacks and calling the native
+  functions below. Server mods live in `server-mods\`, not `mods\`, so `install.cmd` and the test-client profile never
+  copy them to a client. Three files:
+  - `r2revive_server.nut`: the match itself (clients connecting and leaving, game states, player, NPC and titan
+    kills, titan dooms, assists, team scores, the scoreboard) and the ruleset.
+  - `r2revive_players.nut`: per player: ping samples (once a second in play, summed up into the scoreboard row),
+    spawns with the loadout, titan calls, landings, embarks, disembarks and ejects, and what a player was doing at a
+    kill (view direction, titan state, eject flight and the rest).
+  - `r2revive_combat.nut`: shots (the weapon-attack hook), hits (the post-damage callbacks; one `damage` line per hit
+    on a player or titan, counters only for other AI) and the `life_end` line with each life's counters. These run
+    inside the game's damage code, so they stay small. `rv_capture_debug 1` adds a line per shot and per AI hit, for
+    local checks.
 - `primedev/r2revive/serverevents.cpp`: the natives. `R2R_ServerMatchBegin( rulesetJson )` starts a match (a UUID v7
   match id) and returns its id; `R2R_ServerEvent( json )` adds the envelope (match id, server id, build, ruleset,
-  `seq`, UTC time) and queues one line for `<profile>\matches\<match id>\events.jsonl`; `R2R_ServerFlush()` waits up
+  `seq`, UTC time, server tick) and queues one line for `<profile>\matches\<match id>\events.jsonl`; `R2R_ServerFlush()` waits up
   to a quarter second for the queue to drain; `R2R_ServerDisconnectReason( uid )` returns the engine's reason for that
-  player's last disconnect (noted by a one-line hook in `server/auth/serverauthentication.cpp`). A background thread
+  player's last disconnect (noted by a one-line hook in `server/auth/serverauthentication.cpp`);
+  `R2R_ServerPlaylistOverrides()` returns the playlist variables that differ from the playlist's own values, as JSON
+  (names noted by a one-line hook in `shared/playlist.cpp`; the ruleset's `overrides_hash` is made from them). A background thread
   does the file writes; the queue holds at most 8 MB, and events dropped when it is full leave a gap in `seq`. The
   server id and the Northstar and game versions come from `<profile>\rv_server.json`, written by the wrapper.
 

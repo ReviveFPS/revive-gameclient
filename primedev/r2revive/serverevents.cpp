@@ -3,6 +3,8 @@
 #include "squirrel/squirrel.h"
 #include "config/profile.h"
 #include "dedicated/dedicated.h"
+#include "engine/r2engine.h"
+#include "shared/playlist.h"
 #include "util/version.h"
 
 #include "rapidjson/document.h"
@@ -11,8 +13,10 @@
 #include <condition_variable>
 #include <deque>
 #include <fstream>
+#include <map>
 #include <mutex>
 #include <random>
+#include <set>
 #include <thread>
 #include <unordered_map>
 
@@ -23,6 +27,10 @@
 // builds the line and queues it; a writer thread does the file I/O, so a slow disk never stalls a server frame. The
 // queue is bounded: when it is full the event is dropped, and because dropped events still take a sequence number the
 // reader sees the loss as a gap in "seq".
+//
+// Every line also carries the server tick ("tick"), the key shared with replay and input data. The ruleset gets
+// "overrides_hash" here: a hash of the playlist variables whose value differs from the playlist's own, so matches
+// played with modified rules can be told apart.
 //
 // The wrapper (revive-gameserver, rvwrap) tails these files, cuts them into gzip chunks and writes the manifest. It
 // tells us who we are through <profile>/rv_server.json: {"server_id": "...", "build": {"northstar": "...", "game": "..."}}.
@@ -58,6 +66,7 @@ namespace
 		std::string envelopePrefix;
 		uint64_t seq = 0;
 		uint64_t dropped = 0;
+		std::set<std::string> overrideNames; // every playlist variable overridden since the process started
 
 		std::mutex disconnectMutex;
 		std::unordered_map<std::string, std::string> disconnectReasons;
@@ -178,6 +187,50 @@ namespace
 		return info;
 	}
 
+	// The overrides in force: of the variables ever overridden, those whose value now differs from the playlist's own.
+	// The engine is asked for the values (instead of remembering what was set) because it drops overrides by itself at
+	// start-up, and an override equal to the playlist's value changes nothing. max_players never shows up here:
+	// Northstar reads it with overrides always on (shared/playlist.cpp); it is in the ruleset itself.
+	std::map<std::string, std::string> ActivePlaylistOverrides()
+	{
+		std::map<std::string, std::string> overrides;
+		for (const std::string& name : S().overrideNames)
+		{
+			const char* with = R2::GetCurrentPlaylistVar(name.c_str(), true);
+			const std::string overridden = with ? with : "";
+			const char* without = R2::GetCurrentPlaylistVar(name.c_str(), false);
+			const std::string own = without ? without : "";
+			if (overridden != own)
+				overrides[name] = overridden;
+		}
+		return overrides;
+	}
+
+	// FNV-1a (64 bit) over "name=value\n" in name order, as 16 hex digits. Empty when nothing is overridden.
+	std::string OverridesHash(const std::map<std::string, std::string>& overrides)
+	{
+		if (overrides.empty())
+			return "";
+
+		uint64_t hash = 0xcbf29ce484222325ull;
+		const auto add = [&hash](const std::string& text)
+		{
+			for (const char c : text)
+			{
+				hash ^= static_cast<unsigned char>(c);
+				hash *= 0x100000001b3ull;
+			}
+		};
+		for (const auto& [name, value] : overrides)
+		{
+			add(name);
+			add("=");
+			add(value);
+			add("\n");
+		}
+		return fmt::format("{:016x}", hash);
+	}
+
 	void WriterThread()
 	{
 		State& s = S();
@@ -254,6 +307,12 @@ namespace
 	}
 } // namespace
 
+void R2R_NotePlaylistVarOverride(const char* name)
+{
+	if (name && *name && strlen(name) < 128)
+		S().overrideNames.insert(name);
+}
+
 void R2R_NoteClientDisconnect(const char* uid, const char* reason)
 {
 	if (!uid || !reason || !IsDedicatedServer())
@@ -274,7 +333,7 @@ ADD_SQFUNC(
 	"Starts a new match capture file and returns its match id, or an empty string when capture is off (not a dedicated server)",
 	ScriptContext::SERVER)
 {
-	const std::string ruleset = g_pSquirrel[context]->getstring(sqvm, 1);
+	std::string ruleset = g_pSquirrel[context]->getstring(sqvm, 1);
 
 	State& s = S();
 	s.matchId.clear();
@@ -292,6 +351,13 @@ ADD_SQFUNC(
 		g_pSquirrel[context]->pushstring(sqvm, "", -1);
 		return SQRESULT_NOTNULL;
 	}
+
+	// {..., "overrides_hash": "<hash>"}: ours, appended to the script's fields
+	while (!ruleset.empty() && ruleset.back() != '}')
+		ruleset.pop_back();
+	const bool rulesetEmpty = ruleset.find_first_not_of(" \t{}") == std::string::npos;
+	ruleset.pop_back();
+	ruleset += fmt::format("{}\"overrides_hash\":{}}}", rulesetEmpty ? "" : ",", JsonString(OverridesHash(ActivePlaylistOverrides())));
 
 	const ServerInfo info = ReadServerInfo();
 	const std::string matchId = NewMatchId();
@@ -337,12 +403,12 @@ ADD_SQFUNC(
 		return SQRESULT_NULL;
 	}
 
-	// Our fields go in front of the script's: {<envelope>,"seq":n,"ts":ms,<script fields>}
+	// Our fields go in front of the script's: {<envelope>,"seq":n,"ts":ms,"tick":n,<script fields>}
 	const uint64_t seq = ++s.seq;
 	std::string line;
-	line.reserve(s.envelopePrefix.size() + json.size() + 48);
+	line.reserve(s.envelopePrefix.size() + json.size() + 64);
 	line += s.envelopePrefix;
-	line += fmt::format("\"seq\":{},\"ts\":{},", seq, NowUnixMillis());
+	line += fmt::format("\"seq\":{},\"ts\":{},\"tick\":{},", seq, NowUnixMillis(), g_pGlobals->m_nTickCount);
 	line.append(json, 1, std::string::npos);
 	line += '\n';
 
@@ -358,6 +424,29 @@ ADD_SQFUNC(
 	}
 
 	return SQRESULT_NULL;
+}
+
+// string function R2R_ServerPlaylistOverrides()
+ADD_SQFUNC(
+	"string",
+	R2R_ServerPlaylistOverrides,
+	"",
+	"Returns the playlist variables whose value differs from the playlist's own, as a JSON object of name and value",
+	ScriptContext::SERVER)
+{
+	std::string json = "{";
+	for (const auto& [name, value] : ActivePlaylistOverrides())
+	{
+		if (json.size() > 1)
+			json += ',';
+		json += JsonString(name);
+		json += ':';
+		json += JsonString(value);
+	}
+	json += '}';
+
+	g_pSquirrel[context]->pushstring(sqvm, json.c_str(), -1);
+	return SQRESULT_NOTNULL;
 }
 
 // void function R2R_ServerFlush()

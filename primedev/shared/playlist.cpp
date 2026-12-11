@@ -6,6 +6,7 @@
 #include "engine/hoststate.h"
 #include "engine/r2engine.h"
 #include "server/serverpresence.h"
+#include "r2revive/serverevents.h"
 
 AUTOHOOK_INIT()
 
@@ -58,6 +59,7 @@ void, __fastcall, (const char* pVarName, const char* pValue))
 		return;
 
 	SetPlaylistVarOverride(pVarName, pValue);
+	R2R_NotePlaylistVarOverride(pVarName); // R2Revive: the match capture's ruleset.overrides_hash
 }
 
 // clang-format off
