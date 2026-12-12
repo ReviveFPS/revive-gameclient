@@ -1,3 +1,9 @@
+> **R2Revive** is Revive's fork of [NorthstarLauncher](https://github.com/R2Northstar/NorthstarLauncher) by the
+> R2Northstar team and its contributors, used under the MIT License (see [LICENSE](LICENSE), which must stay as it is).
+> Revive's own tooling and changes are described in [r2revive/README.md](r2revive/README.md). Every client release
+> carries Northstar's license notices (`THIRD-PARTY-NOTICES.txt`, written by revive-platform's stage-client), and the
+> launcher and the game's main menu credit Northstar.
+
 # NorthstarLauncher
 ![Build Status](https://github.com/R2Northstar/NorthstarLauncher/actions/workflows/ci.yml/badge.svg)
 
