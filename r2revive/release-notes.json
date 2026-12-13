@@ -2,6 +2,14 @@
 	"notes": [
 		{
 			"kind": "client",
+			"version": "0.3.12",
+			"date": "2026-12-12",
+			"lines": [
+				"Fixes a script error in 0.3.11 that stopped the game from loading the lobby or a match, in both Revive and EA mode."
+			]
+		},
+		{
+			"kind": "client",
 			"version": "0.3.11",
 			"date": "2026-12-12",
 			"lines": [

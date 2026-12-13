@@ -732,7 +732,8 @@ void function AddClock( table event )
 		if ( IsLobby() || GetGameState() < eGameState.Playing || level.nv.gameStartTime == null )
 			return
 
-		float clock = Time() - expect float( level.nv.gameStartTime.tofloat() )
+		// As in the stock typed cl_classic_mp.gnut: a method call on a var (.tofloat()) only compiles in untyped files.
+		float clock = Time() - expect float( level.nv.gameStartTime )
 		if ( clock >= 0.0 )
 			event[ "clock" ] <- floor( clock * 10.0 + 0.5 ) / 10.0
 	}
