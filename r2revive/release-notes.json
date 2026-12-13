@@ -2,6 +2,15 @@
 	"notes": [
 		{
 			"kind": "client",
+			"version": "0.3.11",
+			"date": "2026-12-12",
+			"lines": [
+				"Your match log now carries the match clock, so the launcher's Stats page shows real match times for games you join part way.",
+				"The match log marks when you are back in the lobby, so games you leave early show up on the Stats page as soon as they end."
+			]
+		},
+		{
+			"kind": "client",
 			"version": "0.3.10",
 			"date": "2026-12-12",
 			"lines": [

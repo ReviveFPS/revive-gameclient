@@ -6,7 +6,7 @@
 
 global function R2R_Stats_Init
 
-const int R2R_STATS_SCHEMA = 2
+const int R2R_STATS_SCHEMA = 3 // 3: `clock` on match lines
 const float R2R_STATS_POLL_INTERVAL = 0.5
 const float R2R_STATS_SCORE_INTERVAL = 5.0
 const float R2R_STATS_ENGAGEMENT_WINDOW = 8.0 // hits further apart than this start a new fight with that player
@@ -43,7 +43,19 @@ struct {
 void function R2R_Stats_Init()
 {
 	if ( IsLobby() )
+	{
+		// There's no event for leaving a match, and this script is gone by then; back in the lobby, the match before
+		// is over, finished or left. Readers end the last game here (the launcher's Stats page).
+		try
+		{
+			Append( { event = "lobby" } )
+		}
+		catch ( ex )
+		{
+			printt( "[R2Revive.Stats] lobby event failed:", ex )
+		}
 		return
+	}
 
 	try
 	{
@@ -432,7 +444,7 @@ void function PollGameState()
 }
 
 // Team scores and titans in play, when they change. There's no event for leaving a match, so the last of these is the
-// score when you left, at most one interval old. The game state is -1 and the scores aren't valid until the match syncs.
+// score when you left, at most one interval old; the `lobby` line written on getting back says the match is over. The game state is -1 and the scores aren't valid until the match syncs.
 void function PollScore()
 {
 	if ( GetGameState() < 0 || Time() < file.nextScoreTime )
@@ -706,5 +718,26 @@ void function PollRoster()
 
 void function Append( table event )
 {
+	AddClock( event )
 	R2R_StatsAppend( EncodeJSON( event ) )
+}
+
+// `clock`: seconds since play started by the match's own clock (the server's gameStartTime), so a reader can place a
+// late join at its real point in the match; the line's `ts` is only when this client heard about it. Left out before
+// play starts and in the lobby. Catches its own errors so a problem here can't lose the line.
+void function AddClock( table event )
+{
+	try
+	{
+		if ( IsLobby() || GetGameState() < eGameState.Playing || level.nv.gameStartTime == null )
+			return
+
+		float clock = Time() - expect float( level.nv.gameStartTime.tofloat() )
+		if ( clock >= 0.0 )
+			event[ "clock" ] <- floor( clock * 10.0 + 0.5 ) / 10.0
+	}
+	catch ( ex )
+	{
+		printt( "[R2Revive.Stats] clock failed:", ex )
+	}
 }
