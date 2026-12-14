@@ -15,9 +15,10 @@
 // what they show and handles the keys.
 //
 // Keys: Y and N are fixed (decided 2026-11-26). Y is a chat key for many players (`say` or `say_team`), so while a
-// prompt shows the game window's key-down and key-up messages for Y and N are taken here and never reach the game. Typed characters (WM_CHAR) still pass, so typing a y or n in an open chat box
-// still works; only a 2-second hold acts. The window procedure is subclassed once per window, as soon as the window
-// exists, and never again on that window: see HookWindow.
+// prompt shows the game window's key-down and key-up messages for Y and N are taken here and never reach the game.
+// Typed characters (WM_CHAR) still pass, so typing a y or n in an open chat box still works; only a 2-second hold acts.
+// The window procedure is subclassed once per window, as soon as the window exists, and never again on that window:
+// see HookWindow.
 
 namespace
 {
@@ -48,7 +49,11 @@ namespace
 	// client/revive_party_scene.gnut, RvPartyScene_CamMode) flies the menu camera with these keys. While it is on, their
 	// key messages never reach the game, so Space does not click the focused button and the arrows do not move the menu.
 	std::atomic<bool> g_sceneCamCapture = false;
-	constexpr int SCENE_CAM_KEYS[] = {'W', 'S', 'A', 'D', VK_SPACE, 'C', VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_SHIFT, VK_F5, VK_F6, '1', '2', '3', '4', '5', '6', VK_RETURN};
+	// clang-format off
+	constexpr int SCENE_CAM_KEYS[] = {
+		'W', 'S', 'A', 'D', VK_SPACE, 'C', VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT,
+		VK_SHIFT, VK_F5, VK_F6, '1', '2', '3', '4', '5', '6', VK_RETURN};
+	// clang-format on
 
 	bool SceneCamKey(WPARAM vk)
 	{
@@ -370,8 +375,8 @@ ADD_SQFUNC(
 	"int",
 	R2R_SceneCamKeys,
 	"",
-	"PROTOTYPE: the camera keys held now, one bit each in this order: W S A D Space C Up Down Left Right Shift F5 F6 1 2 3 4 5 6 Enter (0 when the "
-	"game window is not in front)",
+	"PROTOTYPE: the camera keys held now, one bit each in this order: W S A D Space C Up Down Left Right Shift F5 F6 1 2 3 4 5 6 "
+	"Enter (0 when the game window is not in front)",
 	ScriptContext::UI | ScriptContext::CLIENT)
 {
 	int bits = 0;
