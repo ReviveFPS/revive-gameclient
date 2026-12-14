@@ -87,7 +87,7 @@ jobs:
         clangFormatVersion: 16
         style: file
 
-  # R2Revive: upstream's nix-build job removed (a Linux build check we don't need, and it cost minutes).
+  # R2Revive: upstream's nix-build job removed (cross-builds the Windows DLL on Linux with clang-cl; we build and ship with MSVC).
 
   format-check-cmake-files:
     runs-on: ubuntu-latest
