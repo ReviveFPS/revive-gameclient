@@ -15,7 +15,8 @@ global function SCB_SetWeaponMeritCount
 global function SCB_SetTitanMeritCount
 
 // R2Revive: Northstar.Client's menu_ingame.nut (Northstar 1.31.14) without the Mod Settings button in the
-// multiplayer and campaign pause menus (marked "R2Revive"). Revive has no settings there worth showing.
+// multiplayer and campaign pause menus, and with a Connection test button in the multiplayer one (marked "R2Revive").
+// Revive has no settings there worth showing.
 
 const DATA_TABLE = $"datatable/sp_difficulty.rpak"
 
@@ -93,6 +94,9 @@ void function InitInGameMPMenu()
 		Hud_AddEventHandler( teamChangeButton, UIE_CLICK, OnRequestTeamSwitch )
 		thread UpdateTeamSwitchButton_Threaded( teamChangeButton )
 	#endif
+	// R2Revive: the Connection test (alpha; revive_conntest.nut)
+	var connTestButton = AddComboButton( comboStruct, headerIndex, buttonIndex++, "Connection test" )
+	Hud_AddEventHandler( connTestButton, UIE_CLICK, RvConnTest_OnButton )
 	#if DEV
 		var devButton = AddComboButton( comboStruct, headerIndex, buttonIndex++, "Dev" )
 		Hud_AddEventHandler( devButton, UIE_CLICK, AdvanceMenuEventHandler( GetMenu( "DevMenu" ) ) )

@@ -86,6 +86,20 @@
 			"UICallback": {
 				"After": "InitReviveMaxFps"
 			}
+		},
+		{
+			"Path": "ui/revive_conntest.nut",
+			"RunOn": "UI",
+			"UICallback": {
+				"After": "InitReviveConnTestUI"
+			}
+		},
+		{
+			"Path": "client/revive_conntest.gnut",
+			"RunOn": "CLIENT && MP",
+			"ClientCallback": {
+				"After": "RvConnTest_ClientInit"
+			}
 		}
 	]
 }

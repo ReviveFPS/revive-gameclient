@@ -1,0 +1,459 @@
+global function RvConnTest_ClientInit
+global function RvConnTest_Begin
+
+// R2Revive: the in-game Connection test (alpha), the client's side. Playtests showed some players' moves reaching the
+// server in bunches, so others saw them freeze and jump. The player starts the test from the in-match menu
+// (ui/revive_conntest.nut). For 60 seconds:
+//   - this client times the game packets it sends to the server and gets back (R2R_ConnTestClient*, primedev/r2revive/
+//     conntest.cpp);
+//   - the server times when this player's moves arrive and sends the numbers once a second (R2Revive.Server
+//     r2revive_conntest.nut, which also lists the string commands used).
+// A box on the left of the HUD shows both as they come in, then a verdict in plain words: where the bunching starts, if
+// anywhere. The result goes to revive-gateway (R2R_ConnTestUpload) and is stored by revive-api for looking at patterns
+// across players.
+
+const int RVCT_SECONDS = 60
+const float RVCT_SERVER_GRACE = 3.0 // the server started a little after us: wait for its last second
+const float RVCT_RESULT_SHOWN = 25.0 // seconds the verdict stays on screen
+const int RVCT_BUNCHED_MS = 50 // a usual longest pause above this: moves come in bunches (three 60 Hz ticks)
+const int RVCT_SORT = 4900 // under the invite prompt (5000)
+const vector RVCT_ACCENT = <1.0, 0.55, 0.1> // Revive orange
+const int RVCT_LINES = 7
+
+struct
+{
+	bool running
+	bool aborted
+	string abortMessage
+	bool serverAnswered
+	bool serverDone
+	string matchId
+	string connection
+	array< array<int> > client // R2R_ConnTestClientTake's numbers, one row a second
+	array< array<int> > server // the server's numbers, one row a second
+
+	array<var> ruis
+	array<var> topos
+	array<var> lines
+	float x
+	float y
+	float scale
+	float screenWidth
+	float screenHeight
+} file
+
+void function RvConnTest_ClientInit()
+{
+	AddServerToClientStringCommandCallback( "rv_conntest_on", RvCT_OnOffered )
+	AddServerToClientStringCommandCallback( "rv_conntest_off", RvCT_OnOff )
+	AddServerToClientStringCommandCallback( "rv_conntest_busy", RvCT_OnBusy )
+	AddServerToClientStringCommandCallback( "rv_conntest_started", RvCT_OnStarted )
+	AddServerToClientStringCommandCallback( "rv_conntest_s", RvCT_OnServerSecond )
+	AddServerToClientStringCommandCallback( "rv_conntest_done", RvCT_OnServerDone )
+	thread RvCT_AskServer()
+}
+
+// The server answers rv_conntest_on when it offers the test; a server without it says nothing and the button explains.
+void function RvCT_AskServer()
+{
+	while ( !IsValid( GetLocalClientPlayer() ) )
+		WaitFrame()
+	GetLocalClientPlayer().ClientCommand( "rv_conntest hello" )
+}
+
+void function RvCT_OnOffered( array<string> args )
+{
+	RunUIScript( "RvConnTest_SetAvailable", true )
+}
+
+void function RvCT_OnOff( array<string> args )
+{
+	file.aborted = true
+	file.abortMessage = "The connection test is switched off on this server."
+}
+
+void function RvCT_OnBusy( array<string> args )
+{
+	file.aborted = true
+	file.abortMessage = "Too many tests are running on this server. Try again in a minute."
+}
+
+void function RvCT_OnStarted( array<string> args )
+{
+	file.serverAnswered = true
+	file.matchId = args.len() > 0 && args[ 0 ] != "-" ? args[ 0 ] : ""
+}
+
+void function RvCT_OnServerSecond( array<string> args )
+{
+	if ( !file.running || args.len() < 10 )
+		return
+	file.serverAnswered = true
+	file.server.append( RvCT_Ints( args ) )
+}
+
+void function RvCT_OnServerDone( array<string> args )
+{
+	file.serverDone = true
+}
+
+void function RvConnTest_Begin( string connection )
+{
+	if ( file.running )
+		return
+	file.running = true
+	file.aborted = false
+	file.abortMessage = ""
+	file.serverAnswered = false
+	file.serverDone = false
+	file.matchId = ""
+	file.connection = connection
+	file.client.clear()
+	file.server.clear()
+	thread RvCT_Run()
+}
+
+void function RvCT_Run()
+{
+	OnThreadEnd(
+		function() : ()
+		{
+			R2R_ConnTestClientStop()
+			file.running = false
+			RunUIScript( "RvConnTest_SetRunning", false )
+		}
+	)
+
+	RvCT_CreateBox()
+	bool clientMeasured = R2R_ConnTestClientStart()
+	GetLocalClientPlayer().ClientCommand( "rv_conntest start" )
+
+	for ( int second = 1; second <= RVCT_SECONDS; second++ )
+	{
+		wait 1.0
+		file.client.append( RvCT_Ints( split( R2R_ConnTestClientTake(), " " ) ) )
+		if ( file.aborted )
+			break
+		if ( second == 5 && !file.serverAnswered )
+		{
+			file.aborted = true
+			file.abortMessage = "The server didn't answer. It may not have the connection test."
+			break
+		}
+		RvCT_ShowLive( RVCT_SECONDS - second, clientMeasured )
+	}
+	R2R_ConnTestClientStop()
+
+	if ( file.aborted )
+	{
+		GetLocalClientPlayer().ClientCommand( "rv_conntest stop" )
+		RvCT_ShowText( "Connection test stopped", RvCT_Wrap( file.abortMessage, 52 ) )
+		wait 8.0
+		RvCT_DestroyBox()
+		return
+	}
+
+	float waitUntil = Time() + RVCT_SERVER_GRACE
+	while ( !file.serverDone && Time() < waitUntil )
+		WaitFrame()
+
+	table summary = RvCT_Summary( clientMeasured )
+	string verdict = expect string( summary.verdict )
+	array<string> words = RvCT_Wrap( expect string( summary.message ), 52 )
+	words.append( "" )
+	words.append( "Sending the result to Revive..." )
+	RvCT_ShowText( "Connection test done", words )
+
+	R2R_ConnTestUpload( EncodeJSON( RvCT_Result( summary, clientMeasured ) ) )
+	float uploadUntil = Time() + 15.0
+	while ( R2R_ConnTestUploadState() == 1 && Time() < uploadUntil )
+		wait 0.25
+	words[ words.len() - 1 ] = RvCT_UploadWords( R2R_ConnTestUploadState() )
+	RvCT_ShowText( "Connection test done", words )
+	printt( "[R2Revive] connection test:", verdict, "upload state", R2R_ConnTestUploadState() )
+
+	wait RVCT_RESULT_SHOWN
+	RvCT_DestroyBox()
+}
+
+string function RvCT_UploadWords( int state )
+{
+	switch ( state )
+	{
+		case 2:
+			return "Sent to Revive. Thank you!"
+		case 4:
+			return "Revive isn't collecting connection tests right now."
+		case 5:
+			return "You sent one a moment ago; this one wasn't sent."
+		case 6:
+			return "Not signed in to Revive, so the result wasn't sent."
+	}
+	return "Couldn't send the result to Revive."
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The numbers
+
+array<int> function RvCT_Ints( array<string> parts )
+{
+	array<int> values
+	foreach ( string part in parts )
+		values.append( part.tointeger() )
+	return values
+}
+
+int function RvCT_Median( array<int> values )
+{
+	if ( values.len() == 0 )
+		return 0
+	array<int> sorted = clone values
+	sorted.sort()
+	return sorted[ sorted.len() / 2 ]
+}
+
+int function RvCT_PerSecond( int count, int windowMs )
+{
+	return windowMs > 0 ? ( count * 1000 + windowMs / 2 ) / windowMs : 0
+}
+
+// Column `column` of every row, as a rate per second when `perSecond` (the window's length is column `msColumn`).
+array<int> function RvCT_Column( array< array<int> > rows, int column, int msColumn, bool perSecond )
+{
+	array<int> values
+	foreach ( array<int> row in rows )
+	{
+		if ( row.len() <= column || row.len() <= msColumn || row[ msColumn ] < 500 )
+			continue // a cut-short window (the first or the last) says little
+		values.append( perSecond ? RvCT_PerSecond( row[ column ], row[ msColumn ] ) : row[ column ] )
+	}
+	return values
+}
+
+int function RvCT_Total( array< array<int> > rows, int column )
+{
+	int total = 0
+	foreach ( array<int> row in rows )
+		if ( row.len() > column )
+			total += row[ column ]
+	return total
+}
+
+// Client rows: window_ms sent sent_gap_ms sent_stalls received received_gap_ms received_stalls frames frame_gap_ms
+// Server rows: second window_ms arrivals arrival_gap_ms arrival_stalls moves burst_max lost server_frames ping_ms
+table function RvCT_Summary( bool clientMeasured )
+{
+	int sent = RvCT_Median( RvCT_Column( file.client, 1, 0, true ) )
+	int sentGap = RvCT_Median( RvCT_Column( file.client, 2, 0, false ) )
+	int received = RvCT_Median( RvCT_Column( file.client, 4, 0, true ) )
+	int receivedGap = RvCT_Median( RvCT_Column( file.client, 5, 0, false ) )
+	int fps = RvCT_Median( RvCT_Column( file.client, 7, 0, true ) )
+	int arrivals = RvCT_Median( RvCT_Column( file.server, 2, 1, true ) )
+	int arrivalGap = RvCT_Median( RvCT_Column( file.server, 3, 1, false ) )
+	int moves = RvCT_Median( RvCT_Column( file.server, 5, 1, true ) )
+	int burst = RvCT_Median( RvCT_Column( file.server, 6, 1, false ) )
+	int ping = RvCT_Median( RvCT_Column( file.server, 9, 1, false ) )
+	int lost = RvCT_Total( file.server, 7 )
+	bool haveServer = file.server.len() >= 10
+	bool haveClient = clientMeasured && sent > 0
+
+	string verdict
+	string message
+	if ( !haveServer )
+	{
+		verdict = "no_server_data"
+		message = "The server sent too few measurements to judge your connection."
+	}
+	else if ( haveClient && sentGap > RVCT_BUNCHED_MS )
+	{
+		verdict = "game_sends_bunched"
+		message = "Your game itself sent your moves in bunches (pauses usually " + sentGap + " ms). Something on this PC holds them back: a VPN, a network booster, or a very busy PC."
+	}
+	else if ( arrivalGap > RVCT_BUNCHED_MS )
+	{
+		verdict = "bunched_on_the_way"
+		if ( haveClient )
+			message = "Your game sent your moves evenly (" + sent + " a second), but they reached the server in bunches (pauses usually " + arrivalGap + " ms). Something between this PC and the server groups them. Wi-Fi is the usual cause: try a network cable."
+		else
+			message = "Your moves reached the server in bunches (pauses usually " + arrivalGap + " ms), so others may see you jump. Wi-Fi is the usual cause: try a network cable."
+	}
+	else
+	{
+		verdict = "smooth"
+		message = "Your moves reached the server smoothly (" + arrivals + " a second, pauses usually " + arrivalGap + " ms)."
+	}
+	if ( haveClient && receivedGap > RVCT_BUNCHED_MS + 30 )
+		message += " Updates from the server also reached you in bunches (pauses usually " + receivedGap + " ms)."
+
+	return {
+		verdict = verdict,
+		message = message,
+		clientSentPerS = sent,
+		clientSendGapMs = sentGap,
+		clientReceivedPerS = received,
+		clientReceiveGapMs = receivedGap,
+		clientFps = fps,
+		serverArrivalsPerS = arrivals,
+		serverArrivalGapMs = arrivalGap,
+		serverMovesPerS = moves,
+		serverBurst = burst,
+		serverLost = lost,
+		pingMs = ping
+	}
+}
+
+// A typed array cannot go into a table slot: rows are copied into plain arrays.
+array function RvCT_PlainRows( array< array<int> > rows )
+{
+	array out = []
+	foreach ( array<int> row in rows )
+	{
+		array plain = []
+		foreach ( int value in row )
+			plain.append( value )
+		out.append( plain )
+	}
+	return out
+}
+
+table function RvCT_Result( table summary, bool clientMeasured )
+{
+	table numbers = clone summary
+	delete numbers.verdict
+	delete numbers.message
+	return {
+		v = 1,
+		clientVersion = R2R_GetClientVersion(),
+		matchId = file.matchId,
+		map = GetMapName(),
+		mode = GameRules_GetGameMode(),
+		connection = file.connection,
+		clientMeasured = clientMeasured,
+		verdict = summary.verdict,
+		message = summary.message,
+		summary = numbers,
+		clientFields = "window_ms sent sent_gap_ms sent_stalls received received_gap_ms received_stalls frames frame_gap_ms",
+		client = RvCT_PlainRows( file.client ),
+		serverFields = "second window_ms arrivals arrival_gap_ms arrival_stalls moves burst_max lost server_frames ping_ms",
+		server = RvCT_PlainRows( file.server )
+	}
+}
+
+array<string> function RvCT_Wrap( string text, int width )
+{
+	array<string> lines
+	string line = ""
+	foreach ( string word in split( text, " " ) )
+	{
+		if ( line != "" && line.len() + 1 + word.len() > width )
+		{
+			lines.append( line )
+			line = word
+		}
+		else
+		{
+			line = line == "" ? word : line + " " + word
+		}
+	}
+	if ( line != "" )
+		lines.append( line )
+	return lines
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The box on the HUD
+
+void function RvCT_ShowLive( int secondsLeft, bool clientMeasured )
+{
+	array<string> words
+	if ( file.client.len() > 0 && clientMeasured )
+	{
+		array<int> c = file.client[ file.client.len() - 1 ]
+		words.append( "Your game sent        " + RvCT_PerSecond( c[ 1 ], c[ 0 ] ) + " a second, longest pause " + c[ 2 ] + " ms" )
+		words.append( "From the server       " + RvCT_PerSecond( c[ 4 ], c[ 0 ] ) + " a second, longest pause " + c[ 5 ] + " ms" )
+	}
+	else
+	{
+		words.append( "Your game's packets can't be timed in this build" )
+		words.append( "" )
+	}
+	if ( file.server.len() > 0 )
+	{
+		array<int> s = file.server[ file.server.len() - 1 ]
+		words.append( "Server received       " + RvCT_PerSecond( s[ 2 ], s[ 1 ] ) + " a second, longest pause " + s[ 3 ] + " ms" )
+		words.append( "Moves per batch, most " + s[ 6 ] + "      Ping " + s[ 9 ] + " ms" )
+	}
+	else
+	{
+		words.append( "Waiting for the server..." )
+		words.append( "" )
+	}
+	words.append( "" )
+	words.append( "Keep playing normally." )
+	RvCT_ShowText( "Connection test: " + secondsLeft + " s left", words )
+}
+
+void function RvCT_ShowText( string title, array<string> words )
+{
+	if ( file.lines.len() == 0 )
+		return
+	RuiSetString( file.lines[ 0 ], "msgText", title )
+	for ( int i = 1; i < file.lines.len(); i++ )
+		RuiSetString( file.lines[ i ], "msgText", i - 1 < words.len() ? words[ i - 1 ] : "" )
+}
+
+var function RvCT_Text( float x, float y, float size, vector color )
+{
+	var rui = RuiCreate( $"ui/cockpit_console_text_top_left.rpak", clGlobal.topoFullScreen, RUI_DRAW_HUD, RVCT_SORT + 2 )
+	RuiSetFloat2( rui, "msgPos", < x / file.screenWidth, y / file.screenHeight, 0 > )
+	RuiSetString( rui, "msgText", "" )
+	RuiSetFloat3( rui, "msgColor", color )
+	RuiSetFloat( rui, "msgFontSize", size * file.scale )
+	RuiSetFloat( rui, "msgAlpha", 1.0 )
+	RuiSetFloat( rui, "thicken", 0.0 )
+	file.ruis.append( rui )
+	return rui
+}
+
+void function RvCT_Box( float x, float y, float w, float h, vector color, float alpha, int sort )
+{
+	var topo = RuiTopology_CreatePlane( < x, y, 0 >, < w, 0, 0 >, < 0, h, 0 >, false )
+	file.topos.append( topo )
+	var rui = RuiCreate( $"ui/basic_image.rpak", topo, RUI_DRAW_HUD, sort )
+	RuiSetFloat3( rui, "basicImageColor", color )
+	RuiSetFloat( rui, "basicImageAlpha", alpha )
+	file.ruis.append( rui )
+}
+
+void function RvCT_CreateBox()
+{
+	RvCT_DestroyBox()
+	float[2] screen = GetScreenSize()
+	file.screenWidth = screen[ 0 ]
+	file.screenHeight = screen[ 1 ]
+	file.scale = file.screenHeight / 1080.0 * 0.8 // 1080p numbers drawn at 80%, like the invite prompt
+	float s = file.scale
+	file.x = 40.0 * s
+	file.y = 300.0 * s
+	float width = 640.0 * s
+	float height = ( 30.0 + RVCT_LINES * 30.0 ) * s
+
+	RvCT_Box( file.x, file.y, width, height, <0.035, 0.035, 0.04>, 0.85, RVCT_SORT )
+	RvCT_Box( file.x, file.y, width, 3.0 * s, RVCT_ACCENT, 1.0, RVCT_SORT + 1 )
+	file.lines.append( RvCT_Text( file.x + 20.0 * s, file.y + 14.0 * s, 26.0, <1.0, 1.0, 1.0> ) )
+	for ( int i = 1; i < RVCT_LINES; i++ )
+		file.lines.append( RvCT_Text( file.x + 20.0 * s, file.y + ( 20.0 + i * 30.0 ) * s, 21.0, <0.82, 0.82, 0.82> ) )
+	array<string> words = [ "Keep playing normally." ]
+	RvCT_ShowText( "Connection test: starting", words )
+}
+
+void function RvCT_DestroyBox()
+{
+	foreach ( var rui in file.ruis )
+		RuiDestroyIfAlive( rui )
+	file.ruis.clear()
+	file.lines.clear()
+	foreach ( var topo in file.topos )
+		RuiTopology_Destroy( topo )
+	file.topos.clear()
+}

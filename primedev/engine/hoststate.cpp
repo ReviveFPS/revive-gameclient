@@ -9,6 +9,7 @@
 #include "squirrel/squirrel.h"
 #include "plugins/pluginmanager.h"
 #include "r2revive/netdiag.h"
+#include "r2revive/conntest.h"
 #include "r2revive/party.h"
 
 #include <chrono>
@@ -153,6 +154,7 @@ static void __fastcall h_CHostState__FrameUpdate(CHostState* self, double flCurr
 	const auto frameStart = std::chrono::steady_clock::now(); // R2Revive: rv_netdiag frame times
 	o_pCHostState__FrameUpdate(self, flCurrentTime, flFrameTime);
 	R2R_NetDiagFrame(std::chrono::duration<double>(std::chrono::steady_clock::now() - frameStart).count());
+	R2R_ConnTestFrame(); // R2Revive: the in-game Connection test counts frames
 
 	if (*g_pServerState == server_state_t::ss_active)
 	{

@@ -2,6 +2,23 @@
 	"notes": [
 		{
 			"kind": "client",
+			"version": "0.3.13",
+			"date": "2026-12-13",
+			"lines": [
+				"New Connection test in the in-match menu (Esc, under Game): for 60 seconds it measures how evenly your movement reaches the server, shows the numbers on screen and tells you where any choppiness starts.",
+				"The result goes to Revive, so we can find what makes movement look choppy. The test is for the alpha and goes away later."
+			]
+		},
+		{
+			"kind": "server",
+			"version": "0.1.4",
+			"date": "2026-12-13",
+			"lines": [
+				"Servers take part in the new Connection test: while a player runs it, the server times when their movement arrives and sends them the numbers. Nothing changes in play."
+			]
+		},
+		{
+			"kind": "client",
 			"version": "0.3.12",
 			"date": "2026-12-12",
 			"lines": [
