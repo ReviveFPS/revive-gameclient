@@ -19,18 +19,9 @@ The game folder defaults to `C:\Program Files\EA Games\Titanfall2`; set `TF2_DIR
 On a Revive dedicated server (`-dedicated`, run by `revive-gameserver`) R2Revive records every match as trusted
 telemetry. Two parts:
 
-- `server-mods\R2Revive.Server\`: `SERVER && MP` scripts hooking the server's callbacks and calling the native
-  functions below. Server mods live in `server-mods\`, not `mods\`, so `install.cmd` and the test-client profile never
-  copy them to a client. Three files:
-  - `r2revive_server.nut`: the match itself (clients connecting and leaving, game states, player, NPC and titan
-    kills, titan dooms, assists, team scores, the scoreboard) and the ruleset.
-  - `r2revive_players.nut`: per player: ping samples (once a second in play, summed up into the scoreboard row),
-    spawns, titan calls, landings, embarks, disembarks and ejects, and what a player was doing at a
-    kill (view direction, titan state, eject flight and the rest).
-  - `r2revive_combat.nut`: shots (the weapon-attack hook), hits (the post-damage callbacks; one `damage` line per hit
-    on a player or titan, counters only for other AI) and the `life_end` line with each life's counters. These run
-    inside the game's damage code, so they stay small. `rv_capture_debug 1` adds a line per shot and per AI hit, for
-    local checks.
+- The `R2Revive.Server` mod: `SERVER && MP` scripts hooking the server's callbacks and calling the native functions
+  below. It is server only, so it lives in `revive-gameserver` (`mods\R2Revive.Server`, described in its README), not
+  here, and never ships to players.
 - `primedev/r2revive/serverevents.cpp`: the natives. `R2R_ServerMatchBegin( rulesetJson )` starts a match (a UUID v7
   match id) and returns its id; `R2R_ServerEvent( json )` adds the envelope (match id, server id, build, ruleset,
   `seq`, UTC time, server tick) and queues one line for `<profile>\matches\<match id>\events.jsonl`; `R2R_ServerFlush()` waits up
@@ -248,7 +239,7 @@ measure replay file sizes. Background and results: `docs/research/replay-engine-
 
 Changes to how the game plays or is balanced go in `mods\R2Revive.Gameplay`, never into EA mode (`R2Revive.EA`).
 Revive clients get it like every other mod here (the launcher's Revive profile); Revive game servers get it beside
-`server-mods` (`revive-gameserver`'s `push-gameserver-image.ps1` stages both, its local compose mounts both). It is
+`revive-gameserver`'s own server mods (its `push-gameserver-image.ps1` stages both, its local compose mounts both). It is
 `RequiredOnClient`: server and client must carry the same version, and a change to `mod.pdiff` must reach the game
 servers before the client release (a client with a value the server's persistence layout lacks is reset and kicked).
 
