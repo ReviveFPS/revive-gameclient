@@ -22,8 +22,8 @@
 #include <string>
 #include <unordered_set>
 
-// R2Revive: the Revive party in the stock lobby (Phase 2F, route B of docs/research/stock-party-findings.md in the
-// workspace repo). The Revive launcher sends the player's party over the game link (gamelink.cpp); every frame this
+// R2Revive: the Revive party in the stock lobby.
+// The Revive launcher sends the player's party over the game link (gamelink.cpp); every frame this
 // file keeps the engine's party data equal to it, so the stock menus and match scripts show a Revive party the way
 // they showed a stock one, with no script changes:
 //   the party structure    -> GetPartySize, AmIPartyLeader, GetPartyLeaderName, GetParty (the lobby's PARTY | #leader
@@ -40,7 +40,7 @@
 //   LeaveParty in R2Revive.Client ui/menu_matchmaking_utility.nut)
 //   a line typed in the lobby's chat box goes to the Revive party chat, and the party's lines are written into it
 //   hovering a member's name opens no player card (the stock one asks Respawn's servers)
-// The game holds no Revive session: the launcher runs each action through revive-api.
+// The game holds no Revive session: the launcher runs each action through Revive's api.
 
 using namespace R2REngineParty;
 
@@ -305,7 +305,7 @@ namespace
 
 	// Hovering a name in the member row opens the stock player card, which asks Respawn's servers for that player
 	// (user.php, with the EA tokens) and shows "fetching" until they answer. In Revive mode no card opens until Revive
-	// has the numbers to fill it with (banner, level, kills, wins: Phase 4).
+	// has the numbers to fill it with (banner, level, kills, wins).
 	void(__fastcall* o_ShowUserInfo)(uint8_t hardware, uint64_t uid) = nullptr;
 	void __fastcall h_ShowUserInfo(uint8_t hardware, uint64_t uid)
 	{

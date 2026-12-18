@@ -55,8 +55,7 @@ END
 
 // Icon with lowest ID value placed first to ensure application icon
 // remains consistent on all systems.
-// R2Revive: R2ReviveLauncher.exe shows the Revive icon (the Revive launcher's own,
-// revive-platform apps/launcher/assets/icon.ico), not Northstar's.
+// R2Revive: R2ReviveLauncher.exe shows the Revive icon (the Revive launcher's own), not Northstar's.
 IDI_ICON1               ICON                    "revive_icon.ico"
 
 /////////////////////////////////////////////////////////////////////////////

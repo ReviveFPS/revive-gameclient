@@ -69,7 +69,7 @@ Add-Type -AssemblyName System.Drawing
 
 # Pilot Hunter from icons\pilot_hunter_art.png (1165x1163): the crosshair ring fitted to Titan Hunter's, and the
 # helmet (the white shape at art pixel 480,260) scaled to 80% towards the neck (550,365) so the pilot reads less
-# cartoonish (user's choice, 2026-11-30).
+# cartoonish (chosen 2026-11-30).
 $iconPng = Join-Path $build 'pilot_hunter.png'
 [KitIcon]::FromArt($menuAtlas, (Join-Path $here 'icons\pilot_hunter_art.png'), $iconPng, $true, 480, 260, 550, 365, 0.80)
 

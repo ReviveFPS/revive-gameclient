@@ -2,13 +2,11 @@
 # r2revive/client-version.txt on main names a version the feed does not have yet. Players' launchers pick it up
 # within the hour, or at their next start, and install it while the game is closed. Any other push only looks.
 #
-# Builds Northstar.dll and R2ReviveLauncher.exe here, stages the client with revive-platform's
-# apps/launcher/scripts/stage-client.mjs (the Northstar release pinned in revive-gameserver's Dockerfile, R2Revive's
-# mods, both profiles) and publishes it with release-client.mjs, signed by the client release key
-# (launchers carry its public key in clientkeys.ts).
-# revive-platform and revive-gameserver are private: read-only deploy keys, in the secrets
-# REVIVE_PLATFORM_DEPLOY_KEY and REVIVE_GAMESERVER_DEPLOY_KEY.
-# To roll back, run `pnpm release-client --rollback <version>` from a PC (revive-platform apps/launcher README).
+# Builds Northstar.dll and R2ReviveLauncher.exe here, stages the client with the Revive launcher's stage-client.mjs
+# (the Northstar release Revive's game servers run, R2Revive's mods, both profiles) and publishes it with
+# release-client.mjs, signed by a key whose public key every launcher carries. The launcher and game server
+# repositories are checked out with read-only deploy keys (REVIVE_PLATFORM_DEPLOY_KEY, REVIVE_GAMESERVER_DEPLOY_KEY).
+# To roll back, run `pnpm release-client --rollback <version>` from the Revive launcher's repository.
 name: Release client
 
 on:
@@ -72,7 +70,7 @@ jobs:
       contents: read
       id-token: write # the release role trusts only this repo's main branch
     env:
-      ELECTRON_SKIP_BINARY_DOWNLOAD: '1' # the release scripts need revive-platform's packages, not Electron itself
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1' # the release scripts need the launcher's packages, not Electron itself
     steps:
       # Side by side, the way stage-client.mjs finds them: R2Revive, revive-platform, revive-gameserver.
       - uses: actions/checkout@v4

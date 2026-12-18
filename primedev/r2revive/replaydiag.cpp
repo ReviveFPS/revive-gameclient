@@ -10,7 +10,7 @@
 #include <mutex>
 #include <vector>
 
-// R2Revive replay research (docs/research/replay-engine-findings.md in the workspace). Two experiments, for local test
+// R2Revive replay research. Two experiments, for local test
 // servers only:
 //
 // 1. R2R_SetReplayDelayUncapped( player, seconds ): the kill cam's replay delay without server.dll's 10-second cap.
@@ -24,7 +24,7 @@
 //      2  as 1, plus <profile>/netdiag/replaydiag-<start>.bin: every snapshot's changed properties, and a full snapshot
 //         every KEYFRAME_TICKS, in a simple record format, to measure how well a replay file compresses
 //    Hooks the engine's per-tick snapshot send (engine.dll 0x118680) and reads the slot after it returns.
-//    On the local server the files land in revive-gameserver telemetry/netdiag/ when the server stops.
+//    On the local test server the files are copied out (telemetry/netdiag/) when the server stops.
 //
 // Layouts are from static analysis of the 2023-09-26 build. Every read is bounds-checked against the slot's own limits.
 

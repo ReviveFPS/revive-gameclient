@@ -266,7 +266,7 @@ void function SetupComboButtonTest( var menu )
 		file.inviteRoomButton = AddComboButton( comboStruct, headerIndex, buttonIndex++, "#MENU_TITLE_INVITE_ROOM" )
 		Hud_AddEventHandler( file.inviteRoomButton, UIE_CLICK, DoRoomInviteIfAllowed )
 	#else
-		// R2Revive (Phase 3): Find Game, the stock button, opens the Revive queue's mode picker; while the queue is
+		// R2Revive: Find Game, the stock button, opens the Revive queue's mode picker; while the queue is
 		// off it is Northstar's Server Browser, as before (LobbyMenuUpdate switches the two). No Private Match: Northstar's
 		// listen-server one does not fit Revive (a private match on Revive's servers may come later).
 		file.findGameButton = AddComboButton( comboStruct, headerIndex, buttonIndex++, "#MENU_TITLE_SERVER_BROWSER" )
@@ -985,7 +985,7 @@ void function UpdateMatchmakingStatus()
 	while ( true )
 	{
 		int lobbyType = GetLobbyTypeScript()
-		// R2Revive (Phase 3): with the Revive queue on, its state (ui/revive_queue.nut) stands in for EA's matchmaking
+		// R2Revive: with the Revive queue on, its state (ui/revive_queue.nut) stands in for EA's matchmaking
 		// here: the leader's and the members' games open the stock search screen while the party searches.
 		bool reviveQueue = ReviveQueue_IsOn()
 		string matchmakingStatus = reviveQueue ? ReviveQueue_Status() : GetMyMatchmakingStatus()

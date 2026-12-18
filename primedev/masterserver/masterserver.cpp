@@ -113,9 +113,9 @@ void MasterServerManager::AuthenticateOriginWithMasterServer(const char* uid, co
 			SetCommonHttpClientOptions(curl);
 			std::string readBuffer;
 			// R2Revive: the Revive launch code links this EA login to the player's Revive account (r2revive/launchcode.h).
-			// It only holds URL-safe characters; revive-gateway redacts it from its access log.
+			// It only holds URL-safe characters; Revive's gateway redacts it from its access log.
 			const std::string& launchCode = R2R_LaunchCode();
-			// R2Revive: the Revive client release, for revive-gateway's minimum version (digits and dots only).
+			// R2Revive: the Revive client release, for the minimum version Revive's gateway accepts (digits and dots only).
 			const std::string linkParam = (launchCode.empty() ? "" : "&link=" + launchCode) + "&client=" + R2R_ClientVersion();
 			curl_easy_setopt(
 				curl,
@@ -923,7 +923,7 @@ void MasterServerManager::ProcessConnectionlessPacketSigreq1(std::string data)
 		else
 			spdlog::info("rejecting connection {} (uid={} username={}) with reason \"{}\"", token, uid, username, reject);
 
-		// R2Revive: in a queue match the gateway sends the team revive-api reserved for this player; the server script
+		// R2Revive: in a queue match the gateway sends the team Revive's api reserved for this player; the server script
 		// puts them on it when they connect (r2revive/queuematch.cpp).
 		if (reject == "" && obj.HasMember("team") && obj["team"].IsInt())
 			R2R_NoteQueueTeam(uid, obj["team"].GetInt());
@@ -1183,7 +1183,7 @@ void MasterServerPresenceReporter::RunFrame(double flCurrentTime, const ServerPr
 			if (resultData.id)
 			{
 				// R2Revive: a restarted gateway can give a running server a new id. Log it exactly as a registration does:
-				// rvwrap reads the id from these two lines and reports it to revive-api. Never log the auth token.
+				// the server wrapper reads the id from these two lines and reports it to Revive's api. Never log the auth token.
 				if (*resultData.id != g_pMasterServerManager->m_sOwnServerId)
 				{
 					spdlog::info("Request id: {}", *resultData.id);

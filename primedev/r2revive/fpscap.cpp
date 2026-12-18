@@ -16,7 +16,7 @@
 // FCVAR_ARCHIVE_PLAYERPROFILE here, which saves it in profile.cfg beside cl_fovScale. This runs when engine.dll loads,
 // after its convars are constructed and before Host_Init reads profile.cfg.
 //
-// Client only: the dedicated server keeps the stock limiter (revive-gameserver sets its own fps_max).
+// Client only: the dedicated server keeps the stock limiter (Revive's game servers set their own fps_max).
 // Offsets are for the current Titanfall 2 build; each part is checked first and skipped if it differs.
 ON_DLL_LOAD_CLIENT("engine.dll", R2ReviveFpsCap, (CModule module))
 {

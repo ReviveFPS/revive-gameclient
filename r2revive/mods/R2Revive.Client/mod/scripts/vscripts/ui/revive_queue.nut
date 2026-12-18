@@ -10,8 +10,8 @@ global function ReviveQueue_Online
 global function ReviveQueue_StartSearch
 global function ReviveQueue_CancelSearch
 
-// R2Revive (Phase 3, 3D): the Revive queue in the game. The launcher passes revive-api's queue state to the game with
-// the rest of its state ({queue, online} beside {state, chat}; launcher 0.1.14+, revive-platform main/gamelink.ts), and
+// R2Revive: the Revive queue in the game. The launcher passes the api's queue state to the game with
+// the rest of its state ({queue, online} beside {state, chat}; launcher 0.1.14+, the launcher's gamelink.ts), and
 // the leader's search and cancel go back through it (ReviveLink_Do). The stock screens show it: the lobby's
 // matchmaking loop (menu_lobby.nut UpdateMatchmakingStatus) opens the stock search screen and its "Searching" line from
 // this state instead of EA's matchmaking, and Find Game opens Revive's copy of the stock mode picker
@@ -163,7 +163,7 @@ void function RvQueue_ShowError( string message )
 	OpenDialog( dialogData )
 }
 
-// Joins the match the queue found, from the lobby or the menus, once revive-gateway lists its server. A failed try
+// Joins the match the queue found, from the lobby or the menus, once Revive's gateway lists its server. A failed try
 // comes back after a few seconds; the api gives the place up when the reservation runs out (the search then ends).
 void function RvQueue_JoinThread()
 {
@@ -192,7 +192,7 @@ void function RvQueue_JoinThread()
 	}
 }
 
-// One try at joining revive-gateway's server `serverId`; true once the game connects.
+// One try at joining the gateway's server `serverId`; true once the game connects.
 bool function RvQueue_Join( string serverId )
 {
 	if ( NSIsRequestingServerList() || NSIsAuthenticatingWithServer() )

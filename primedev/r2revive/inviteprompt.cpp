@@ -9,7 +9,7 @@
 #include <mutex>
 #include <set>
 
-// R2Revive: the in-game party invite prompt (Phase 2F; workspace docs/research/stock-party-findings.md, section 11).
+// R2Revive: the in-game party invite prompt.
 // The prompt is drawn by scripts in two places, from the same state: R2Revive.Client ui/revive_invite_prompt.nut in the
 // menus (the title screen and the lobby) and client/revive_invite_prompt.gnut on the HUD in a match. This file decides
 // what they show and handles the keys.
@@ -45,7 +45,7 @@ namespace
 
 	Prompt g_prompt;
 
-	// PROTOTYPE (party line-up spike, 2026-11-30): the lobby scene's camera adjust mode (R2Revive.Client
+	// PROTOTYPE (party line-up): the lobby scene's camera adjust mode (R2Revive.Client
 	// client/revive_party_scene.gnut, RvPartyScene_CamMode) flies the menu camera with these keys. While it is on, their
 	// key messages never reach the game, so Space does not click the focused button and the arrows do not move the menu.
 	std::atomic<bool> g_sceneCamCapture = false;

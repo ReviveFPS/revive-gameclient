@@ -1,6 +1,6 @@
 global function InitRevivePartySceneUI
 
-// R2Revive PROTOTYPE (party line-up spike, 2026-11-30): tells the client's party scene (client/revive_party_scene.gnut)
+// R2Revive PROTOTYPE (party line-up): tells the client's party scene (client/revive_party_scene.gnut)
 // when the lobby's 3D scene changes view. sh_menu_models.gnut's UI_SetPresentationType records every view in
 // uiGlobal.activePresentationType; when it leaves the lobby view (the pilot or titan screens, the store...) the extra
 // pilots and titans hide, and when it comes back they are rebuilt (with any loadout just edited) and the party camera

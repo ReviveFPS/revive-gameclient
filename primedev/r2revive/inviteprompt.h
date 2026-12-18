@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-// R2Revive: the in-game party invite prompt (Phase 2F). An invitation the launcher reports shows in the upper right,
+// R2Revive: the in-game party invite prompt. An invitation the launcher reports shows in the upper right,
 // in the menus and in a match; holding Y for 2 seconds accepts it and holding N for 2 seconds declines it. Left
 // untouched for 20 seconds the prompt declines it too.
 // inviteprompt.cpp owns the prompt (the invitation on show, the keys, the hold timer) and gives the scripts what to

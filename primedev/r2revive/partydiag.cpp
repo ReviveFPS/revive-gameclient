@@ -7,7 +7,7 @@
 #include <cstring>
 #include <string>
 
-// R2Revive party diagnostics (docs/research/stock-party-findings.md in the workspace repo, section 9). Console commands
+// R2Revive party diagnostics. Console commands
 // only; nothing runs unless one is typed. They read and write the engine's party data that party.cpp fills from the
 // Revive launcher (party.h): the party structure and the chat room users the lobby's member row draws.
 //   rv_party_dump                      prints the structure, the chat room users and the four party host convars

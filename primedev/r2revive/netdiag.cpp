@@ -11,7 +11,7 @@
 
 // R2Revive network diagnostics, for finding the cause of ping spikes. Off unless rv_netdiag is 1 (a test match turns it
 // on; it is never part of the match telemetry). While on, one JSON object per line goes to
-//   dedicated server: <profile>/netdiag/server-<start>.jsonl   (rvwrap uploads the folder when the match ends)
+//   dedicated server: <profile>/netdiag/server-<start>.jsonl   (the server wrapper uploads the folder when the match ends)
 //   client:           <profile>/logs/netdiag-client-<start>.jsonl
 // Every line has "ts" (Unix milliseconds, wall clock) and "type":
 //   frames  once a second: frames run, the time between frames (avg, max) and the time a frame's work took (avg, max),
@@ -351,12 +351,12 @@ ADD_SQFUNC(
 }
 
 // Switching the update rate during a test match (R2Revive.Server r2revive_updaterate.nut, rv_updaterate), to compare
-// rates with the same players on the same connections. rvwrap sets sv_updaterate_mp and sv_minupdaterate to one rate
-// (RV_UPDATERATE) at start; this sets both again, so every player gets the new rate whatever cl_updaterate_mp asks for.
-// Only on a dedicated server with rv_netdiag on, never in a normal match.
+// rates with the same players on the same connections. The server wrapper sets sv_updaterate_mp and sv_minupdaterate to
+// one rate (RV_UPDATERATE) at start; this sets both again, so every player gets the new rate whatever cl_updaterate_mp
+// asks for. Only on a dedicated server with rv_netdiag on, never in a normal match.
 namespace
 {
-	// Seconds of history the kill replay needs (revive-gameserver RV_REPLAY_SECONDS). sv_max_snapshots_multiplayer is
+	// Seconds of history the kill replay needs (the game server's RV_REPLAY_SECONDS). sv_max_snapshots_multiplayer is
 	// fixed when the map loads, so a higher rate covers fewer seconds with the same snapshots.
 	constexpr int REPLAY_SECONDS_NEEDED = 15;
 
@@ -425,11 +425,11 @@ ADD_SQFUNC(
 	return SQRESULT_NOTNULL;
 }
 
-// Switching packet compression during a test match (R2Revive.Server r2revive_compress.nut, rv_compress). rvwrap leaves it
-// off, the engine's own default (net_compresspackets 0, net_compresspackets_minsize 1000). On is what Northstar's hosting
-// guide recommends, net_compresspackets 1 with net_compresspackets_minsize 64, which Northstar issue #241 blames for
-// stutter and ping spikes on servers in Docker. Switching during a match compares the two with the same players on the
-// same connections. Only on a dedicated server with rv_netdiag on, never in a normal match.
+// Switching packet compression during a test match (R2Revive.Server r2revive_compress.nut, rv_compress). The server
+// wrapper leaves it off, the engine's own default (net_compresspackets 0, net_compresspackets_minsize 1000). On is what
+// Northstar's hosting guide recommends, net_compresspackets 1 with net_compresspackets_minsize 64, which Northstar issue
+// #241 blames for stutter and ping spikes on servers in Docker. Switching during a match compares the two with the same
+// players on the same connections. Only on a dedicated server with rv_netdiag on, never in a normal match.
 namespace
 {
 	constexpr int NORTHSTAR_COMPRESS_MINSIZE = 64;

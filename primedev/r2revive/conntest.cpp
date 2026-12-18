@@ -25,8 +25,8 @@
 //           longest pause between them, moves run, the most run in one frame, moves that never arrived
 //
 // The scripts (R2Revive.Client revive_conntest.gnut, R2Revive.Server r2revive_conntest.nut) run it for 60 seconds, put
-// both sides on screen, and the client uploads the result to revive-gateway (/revive/connection_test), which stores it
-// through revive-api. Off unless the server has rv_conntest 1, which revive-api asks for on queue matches while its
+// both sides on screen, and the client uploads the result to Revive's gateway (/revive/connection_test), which stores it
+// through Revive's api. Off unless the server has rv_conntest 1, which the api asks for on queue matches while its
 // setting diagnostics.connection_test is on. Meant to be switched off at beta.
 
 // masterserver/masterserver.cpp
@@ -39,7 +39,7 @@ namespace
 
 	constexpr double STALL_SECONDS = 0.050; // three 60 Hz ticks: players notice
 	constexpr double MAX_TEST_SECONDS = 180.0; // a test nobody stopped ends by itself
-	constexpr size_t MAX_RESULT_BYTES = 48 * 1024; // revive-gateway takes 48 KiB of result
+	constexpr size_t MAX_RESULT_BYTES = 48 * 1024; // the gateway takes 48 KiB of result
 
 	// Engine.dll's imports from wsock32 (by ordinal) for the current Titanfall 2 build: sendto (20) and recvfrom (17).
 	// Checked before they are swapped; another build leaves them alone and the test runs without the client's side.
@@ -251,7 +251,7 @@ namespace
 		UPLOAD_SENDING = 1,
 		UPLOAD_DONE = 2,
 		UPLOAD_FAILED = 3,
-		UPLOAD_OFF = 4, // revive-api has the test switched off
+		UPLOAD_OFF = 4, // Revive's api has the test switched off
 		UPLOAD_TOO_MANY = 5, // one upload per 20 seconds
 		UPLOAD_NOT_SIGNED_IN = 6,
 	};
@@ -465,7 +465,7 @@ ADD_SQFUNC(
 	"void",
 	R2R_ConnTestUpload,
 	"string resultJson",
-	"Sends a Connection test result (a JSON object) to revive-gateway with the player's login; R2R_ConnTestUploadState says how it went",
+	"Sends a Connection test result (a JSON object) to Revive's gateway with the player's login; R2R_ConnTestUploadState says how it went",
 	ScriptContext::CLIENT)
 {
 	const std::string result = g_pSquirrel[context]->getstring(sqvm, 1);
@@ -605,7 +605,7 @@ ON_DLL_LOAD_RELIESON("engine.dll", R2ReviveConnTest, ConVar, (CModule module))
 		"rv_conntest",
 		"0",
 		FCVAR_NONE,
-		"R2Revive: 1 offers players the in-game Connection test (alpha); revive-api turns it on through rvwrap");
+		"R2Revive: 1 offers players the in-game Connection test (alpha); Revive's api turns it on through the server wrapper");
 }
 
 ON_DLL_LOAD_CLIENT("engine.dll", R2ReviveConnTestClient, (CModule module))

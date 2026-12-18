@@ -9,7 +9,7 @@ global function RvConnTest_Begin
 //   - the server times when this player's moves arrive and sends the numbers once a second (R2Revive.Server
 //     r2revive_conntest.nut, which also lists the string commands used).
 // A box on the left of the HUD shows both as they come in, then a verdict in plain words: where the bunching starts, if
-// anywhere. The result goes to revive-gateway (R2R_ConnTestUpload) and is stored by revive-api for looking at patterns
+// anywhere. The result goes to Revive's gateway (R2R_ConnTestUpload) and is stored by Revive's api for looking at patterns
 // across players.
 
 const int RVCT_SECONDS = 60

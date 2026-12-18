@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-// R2Revive: the Revive party in the stock lobby (Phase 2F; workspace docs/research/stock-party-findings.md).
+// R2Revive: the Revive party in the stock lobby.
 // The stock party lives in engine.dll: one structure that every script party function reads (GetPartySize,
 // AmIPartyLeader, GetPartyLeaderName, GetParty, and IsPartyMember in a match), and a table of chat room users that the
 // lobby's row of member names draws. Respawn's servers filled both; in Revive mode party.cpp fills them from the party

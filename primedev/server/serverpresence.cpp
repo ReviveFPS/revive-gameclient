@@ -108,7 +108,7 @@ void ServerPresenceManager::CreateConVars()
 	Cvar_ns_report_sp_server_to_masterserver = new ConVar("ns_report_sp_server_to_masterserver", "0", FCVAR_GAMEDLL, "Whether we should report this server to the masterserver, when started in singleplayer");
 	// R2Revive: behind a host that maps ports (container hosting), players connect on a different port than hostport
 	Cvar_rv_server_advertised_port = new ConVar("rv_server_advertised_port", "0", FCVAR_GAMEDLL, "If above 0, the port registered with the master server instead of hostport (the port players connect to behind port mapping)");
-	// R2Revive: rvwrap sets it on servers revive-api placed; the gateway then admits only players the api confirms
+	// R2Revive: the server wrapper sets it on servers Revive's api placed; the gateway then admits only players the api confirms
 	Cvar_rv_queue_match = new ConVar("rv_queue_match", "0", FCVAR_GAMEDLL, "Registers this server with the gateway as a Revive queue match: only players with a reservation can join");
 	// clang-format on
 }

@@ -6,8 +6,8 @@ global function ReviveStatsPanel_Update
 // (resource/ui/menus/panels/revive_stats.res): tabs for the last 1, 10, 100 and 1000 games, a graph of pilot kills and
 // deaths, and the numbers. The mouse over the graph picks the nearest point and shows that point's own numbers.
 //
-// The stats service is not built yet (Phase 4), so every value is empty ("--") until the launcher sends `stats` beside
-// the rest of its state (ui/revive_link.nut). What this reads (revive-platform launcher main/gamelink.ts, GameStats;
+// The stats service is not built yet, so every value is empty ("--") until the launcher sends `stats` beside
+// the rest of its state (ui/revive_link.nut). What this reads (the launcher's gamelink.ts, GameStats;
 // REVIVE_FAKE_STATS=1 sends made-up ones):
 //   stats.windows: [ { games, pilotKills, deaths, titanKills, wins, losses, graph: [ point ] } ]
 //   point: { pilotKills, deaths, titanKills, games, wins, losses, map, mode }

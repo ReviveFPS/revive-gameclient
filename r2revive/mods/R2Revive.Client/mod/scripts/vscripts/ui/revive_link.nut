@@ -9,8 +9,8 @@ global function ReviveJson_Table
 global function ReviveJson_Count
 global function ReviveJson_Array
 
-// R2Revive (2F): the game's link to the Revive launcher, for UI scripts. The launcher sends the friends and party state
-// its Party page shows (JSON: {connection, state, chat}), and runs the actions the game asks for through revive-api, so
+// R2Revive: the game's link to the Revive launcher, for UI scripts. The launcher sends the friends and party state
+// its Party page shows (JSON: {connection, state, chat}), and runs the actions the game asks for through Revive's api, so
 // the game never holds the Revive session. Natives: R2Revive primedev/r2revive/gamelink.cpp.
 // DecodeJSON leaves out null fields, so read decoded tables with the ReviveJson_ helpers.
 

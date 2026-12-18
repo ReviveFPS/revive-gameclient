@@ -7,10 +7,10 @@
 #include <string>
 #include <unordered_map>
 
-// Queue matches (Phase 3). revive-api reserves each player's place and team; the gateway asks it on every join and sends
+// Queue matches. Revive's api reserves each player's place and team; the gateway asks it on every join and sends
 // the team in its signed connect message, masterserver.cpp hands the team here, and the server script
 // (R2Revive.Server r2revive_queue.nut) puts the player on that team when they connect. A queue match starts as soon as
-// its first player has loaded, as any Northstar server does (your call, 2026-12-02: no waiting for the others).
+// its first player has loaded, as any Northstar server does (decided 2026-12-02: no waiting for the others).
 
 namespace
 {
@@ -53,7 +53,7 @@ ADD_SQFUNC(
 	"int",
 	R2R_QueueTeam,
 	"string uid",
-	"The team revive-api reserved for this player in a queue match (2 IMC, 3 Militia), from the gateway's connect message; "
+	"The team Revive's api reserved for this player in a queue match (2 IMC, 3 Militia), from the gateway's connect message; "
 	"0 when there is none (servers the queue did not start, or the api could not answer)",
 	ScriptContext::SERVER)
 {

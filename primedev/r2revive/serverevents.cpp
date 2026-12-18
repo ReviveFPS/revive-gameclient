@@ -32,7 +32,7 @@
 // "overrides_hash" here: a hash of the playlist variables whose value differs from the playlist's own, so matches
 // played with modified rules can be told apart.
 //
-// The wrapper (revive-gameserver, rvwrap) tails these files, cuts them into gzip chunks and writes the manifest. It
+// The server wrapper tails these files, cuts them into gzip chunks and writes the manifest. It
 // tells us who we are through <profile>/rv_server.json: {"server_id": "...", "build": {"northstar": "...", "game": "..."}}.
 //
 // Capture is only active on a dedicated server. On a listen server R2R_ServerMatchBegin returns "" and nothing is written.

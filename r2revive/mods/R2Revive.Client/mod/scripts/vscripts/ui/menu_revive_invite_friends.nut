@@ -1,6 +1,6 @@
 global function AddReviveInviteFriendsMenu
 
-// R2Revive (2F): Invite Friends in Revive mode. The game's own friends picker, which Respawn built for Networks and
+// R2Revive: Invite Friends in Revive mode. The game's own friends picker, which Respawn built for Networks and
 // never shipped (ui/menu_invite_friends_to_network.nut, opened only behind #if NETWORK_INVITE), fed from the Revive
 // friends list the launcher passes over its link (revive_link.nut). A search box filters the names as you type; the
 // grid pages left and right (30 names a page). Friends in another party are marked, and inviting one asks first.

@@ -1,6 +1,6 @@
 # Checks r2revive\release-notes.json, the release notes the game shows from its main menu, against the rules the
 # game and the release steps rely on. Run by .github/workflows/release-notes.yml before it publishes the file, by
-# release-client.yml before a client release, and by revive-gameserver's scripts\push-gameserver-image.ps1 before
+# release-client.yml before a client release, and by the game server image build before
 # a server release. Run it yourself after editing the notes:
 #
 #   powershell -File r2revive\check-release-notes.ps1

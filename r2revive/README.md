@@ -16,12 +16,12 @@ The game folder defaults to `C:\Program Files\EA Games\Titanfall2`; set `TF2_DIR
 
 ## Server capture (Revive dedicated servers)
 
-On a Revive dedicated server (`-dedicated`, run by `revive-gameserver`) R2Revive records every match as trusted
+On a Revive dedicated server (`-dedicated`, started by Revive's server wrapper) R2Revive records every match as trusted
 telemetry. Two parts:
 
 - The `R2Revive.Server` mod: `SERVER && MP` scripts hooking the server's callbacks and calling the native functions
-  below. It is server only, so it lives in `revive-gameserver` (`mods\R2Revive.Server`, described in its README), not
-  here, and never ships to players.
+  below. It is server only, so it lives with Revive's game server setup, not here, and never
+  ships to players.
 - `primedev/r2revive/serverevents.cpp`: the natives. `R2R_ServerMatchBegin( rulesetJson )` starts a match (a UUID v7
   match id) and returns its id; `R2R_ServerEvent( json )` adds the envelope (match id, server id, build, ruleset,
   `seq`, UTC time, server tick) and queues one line for `<profile>\matches\<match id>\events.jsonl`; `R2R_ServerFlush()` waits up
@@ -33,20 +33,20 @@ telemetry. Two parts:
   server id and the Northstar and game versions come from `<profile>\rv_server.json`, written by the wrapper.
 
 Capture is off on listen servers and clients: `R2R_ServerMatchBegin` returns an empty id there and nothing is written.
-The event list and fields are the telemetry contract in `revive-platform/packages/contracts/telemetry/`.
+The event list and fields follow Revive's telemetry contract, which is not part of this repository.
 
 ## Revive launch code (client)
 
-The Revive launcher asks revive-api for a one-time launch code before each game start and passes it in the
+The Revive launcher asks Revive's api for a one-time launch code before each game start and passes it in the
 `RV_LINK_CODE` environment variable (not on the command line, which `logging.cpp` writes to the log).
 `primedev/r2revive/launchcode.cpp` reads it once, removes it from the environment and never logs it (only "present" or
 "none"); `masterserver/masterserver.cpp` adds it as `&link=` to the EA login request (`/client/origin_auth`).
-revive-gateway then links the EA account to the player's Revive account. A game started without the launcher sends no
+Revive's gateway then links the EA account to the player's Revive account. A game started without the launcher sends no
 code, and the gateway refuses it once Revive accounts are required.
 
 The same request carries the Revive client release, `&client=<version>`: `r2revive/client-version.txt`, built into the
 DLL (`primedev/Northstar.cmake` generates `r2r_client_version.h` and puts a copy of the version next to the DLL, which
-the launcher's stage-client checks). revive-gateway refuses clients older than `ATLAS_REVIVE_MIN_CLIENT_VERSION`.
+the launcher's stage-client checks). Revive's gateway refuses clients older than `ATLAS_REVIVE_MIN_CLIENT_VERSION`.
 Raise the version for every client release; the Revive launcher's `pnpm release-client` publishes it.
 
 ## Release notes and version numbers
@@ -59,7 +59,7 @@ client version the player runs and the newest server version, and opens a screen
 | File | What it holds |
 |---|---|
 | `r2revive/client-version.txt` | The client's version. Raising it on `main` releases the client. |
-| `r2revive/server-version.txt` | The game server's version. revive-gameserver's `push-gameserver-image.ps1` puts it at the end of the image tag (`...-v0.1.1`). |
+| `r2revive/server-version.txt` | The game server's version. The game server image build puts it at the end of the image tag (`...-v0.1.1`). |
 | `r2revive/release-notes.json` | The notes: one entry per release, `kind` (`client` or `server`), `version`, `date`, `lines`. Newest at the top. |
 | `r2revive/check-release-notes.ps1` | Checks the notes. Run it after editing them. |
 
@@ -68,15 +68,15 @@ For a release:
 1. Raise the version file (client or server).
 2. Add an entry at the top of `release-notes.json`: what changed, in a player's words, one line per change.
 3. Run `powershell -File r2revive\check-release-notes.ps1`. To see the notes in the game before they are published,
-   start the development launcher (revive-platform `apps/launcher`, `pnpm start`) with `REVIVE_LOCAL_NOTES=1`: the game
+   start a development build of the Revive launcher (`pnpm start`) with `REVIVE_LOCAL_NOTES=1`: the game
    then reads this file from your PC.
 4. Commit and push. `.github/workflows/release-notes.yml` publishes the notes to
    `https://launcher.revivefps.com/client/release-notes.json` within a minute, and games show them a few minutes
    later, without a client release.
 
 A release cannot go out without its note: `release-client.yml` runs the check before a client release, and
-`push-gameserver-image.ps1` before a server release (it also refuses a server version that another image already
-carries). Server-side changes outside the game server image (revive-api, revive-gateway) that players notice get a
+the game server image build before a server release (it also refuses a server version that another image already
+carries). Server-side changes outside the game server image (Revive's api and gateway) that players notice get a
 server version and a note the same way; only the image tag is missing then.
 
 The rules the check enforces: newest first (dates never go up, each kind's versions go down); lines are plain ASCII,
@@ -98,8 +98,8 @@ For finding the cause of ping spikes; off by default and never part of the match
 (`frames`: frames run, gap between frames and frame work time, average and max) plus a `stall` line for every gap over
 50 ms. A dedicated server writes `<profile>\netdiag\server-*.jsonl`, a client `<profile>\logs\netdiag-client-*.jsonl`.
 Scripts add lines with `R2R_NetDiag( json )` (`R2R_NetDiagEnabled()` tells whether it is on): the `R2Revive.Server`
-mod adds each player's latency (the scoreboard ping) and the NPC count once a second. `revive-gameserver` turns it on
-for a test match and collects the files (its README, "Network diagnostics").
+mod adds each player's latency (the scoreboard ping) and the NPC count once a second. Revive's game servers turn it on
+for a test match and collect the files.
 
 ## Revive launcher link and R2Revive.Client (client)
 
@@ -107,9 +107,9 @@ The Revive launcher opens a named pipe for each game start and passes its name a
 `RV_PIPE_KEY` (environment, like `RV_LINK_CODE`). `primedev/r2revive/gamelink.cpp` reads both once, removes them from
 the environment and never logs them, connects (again every 2 seconds while the launcher is away) and sends the key
 first. The launcher then sends the friends and party state its Party page shows, and runs the actions the game asks
-for (invite, accept, decline, leave, chat) through revive-api, so the game never holds the Revive session. Scripts
+for (invite, accept, decline, leave, chat) through Revive's api, so the game never holds the Revive session. Scripts
 use `R2R_LinkConnected()`, `R2R_LinkSocialVersion()`, `R2R_LinkSocial()` (JSON), `R2R_LinkAction( json )` (returns an
-id) and `R2R_LinkNextResult()`; the protocol is described in revive-platform `apps/launcher/src/main/gamelink.ts`.
+id) and `R2R_LinkNextResult()`; the protocol is described in the Revive launcher's `gamelink.ts`.
 Native code uses the `R2R_GameLink` functions in `gamelink.h`; the answers to its actions go back to it, not to the
 scripts.
 The game also tells the launcher whether the player is in multiplayer (`R2R_LinkSetPlaying( bool )`, called by
@@ -141,7 +141,7 @@ files win). It replaces these Northstar 1.31.14 files with copies whose changes 
 
 `ReviveInviteFriendsMenu` is the game's own friends picker that Respawn built for Networks and never shipped, fed
 from the Revive friends list, with a search box that filters as you type. `ui/revive_link.nut` has the script helpers
-(`ReviveLink_Social`, `ReviveLink_Do`, safe JSON reads). In 2F it takes Northstar.Client's place.
+(`ReviveLink_Social`, `ReviveLink_Do`, safe JSON reads). Later it takes Northstar.Client's place.
 
 The bottom panel of the lobby and the search screen (stock: the Networks row and chat) is the party's in a party.
 Outside one it shows your recent stats: `ui/revive_stats_panel.nut` and `resource/ui/menus/panels/revive_stats.res`,
@@ -150,7 +150,7 @@ kills, wins, losses and W/L %. Beside the K/D, smaller, is how far it is above (
 The mouse over the graph picks the nearest point, rings it on both series and opens a pop-up with that point's own
 numbers (`panels/revive_stats_hover.res`): one game's map, result, mode and kills, a minute of the last game, or the
 average of a group of games. The stats service is not built yet, so every value reads `--` until the launcher sends
-`stats` (the shape is `GameStats` in revive-platform `apps/launcher/src/main/gamelink.ts`). To see it filled, start a
+`stats` (the shape is `GameStats` in the Revive launcher's `gamelink.ts`). To see it filled, start a
 development launcher with `REVIVE_FAKE_STATS=1`; its last tab stays empty on purpose.
 
 The FOV setting goes to 120 in both modes: `mods\R2Revive.EA\` (EA mode's mod, stock menus otherwise) carries the same
@@ -188,13 +188,12 @@ What talked to Respawn's servers is off in Revive mode, and untouched in EA mode
   a Revive party outlives that); leaving is the script native `R2R_PartyLeave()`;
 - a line typed into the lobby's chat box goes to the Revive party chat (the launcher's `chat` action), and the
   party's lines are written into the box; refusals show there too; party chat is not copied into the log;
-- hovering a member's name opens no player card (the stock one asks Respawn's servers; Revive's comes in Phase 4).
+- hovering a member's name opens no player card (the stock one asks Respawn's servers; Revive's comes later).
   Clicking a name still opens the EA app's profile overlay, as in the stock game; Revive's player card is meant to
   replace that too.
 
-The party members' EA user ids come from revive-api (`eaUid`); without them (an older api) the lobby still works, but
-names in a match are not green. Offsets are for the current game build. Background and addresses:
-`docs/research/stock-party-findings.md` in the workspace repo, section 13.
+The party members' EA user ids come from Revive's api (`eaUid`); without them (an older api) the lobby still works, but
+names in a match are not green. Offsets are for the current game build.
 
 ## The invite prompt (client, Revive mode)
 
@@ -226,20 +225,20 @@ The kill cam replays the last seconds of the match out of the snapshots the serv
 (`sv_max_snapshots_multiplayer`). `R2Revive.Server`'s `r2revive_replay_test.nut` replays any stretch of that history
 on demand, with the calls the round-winning kill replay uses on players who are alive: in the game console,
 `rv_replay <seconds back> [watch seconds] [me | part of a player's name | npc]`, `rv_replay_stop`, `rv_replay_info`.
-It finds out how far back replays reach; `revive-gameserver`'s `launch-test-client.cmd replay` starts a local server
-that keeps 12 minutes. Without `sv_cheats` the commands do nothing.
+It finds out how far back replays reach, on a local test server that keeps 12 minutes of history. Without
+`sv_cheats` the commands do nothing.
 
 The game's `SetKillReplayDelay` stops at 10 seconds back; `rv_replay` goes further through
 `R2R_SetReplayDelayUncapped( player, seconds )` (`primedev/r2revive/replaydiag.cpp`, `sv_cheats` only), which sets the
 engine's delay directly. The same file adds `rv_replaydiag` (off by default): 1 logs what the replay history holds to
 `<profile>\netdiag\replaydiag-*.jsonl` once a second, 2 also writes every snapshot's changes to `replaydiag-*.bin` to
-measure replay file sizes. Background and results: `docs/research/replay-engine-findings.md` in the workspace repo.
+measure replay file sizes.
 
 ## Gameplay changes: R2Revive.Gameplay (Revive mode, clients and servers)
 
 Changes to how the game plays or is balanced go in `mods\R2Revive.Gameplay`, never into EA mode (`R2Revive.EA`).
 Revive clients get it like every other mod here (the launcher's Revive profile); Revive game servers get it beside
-`revive-gameserver`'s own server mods (its `push-gameserver-image.ps1` stages both, its local compose mounts both). It is
+their own server mods. It is
 `RequiredOnClient`: server and client must carry the same version, and a change to `mod.pdiff` must reach the game
 servers before the client release (a client with a value the server's persistence layout lacks is reset and kicked).
 

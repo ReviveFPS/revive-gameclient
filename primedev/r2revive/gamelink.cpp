@@ -12,8 +12,8 @@
 #include <string>
 #include <thread>
 
-// R2Revive's link to the Revive launcher (Phase 2F; workspace docs/research/stock-party-findings.md, section 7, and
-// revive-platform apps/launcher/src/main/gamelink.ts). The launcher opens a named pipe for each game start and passes
+// R2Revive's link to the Revive launcher (the launcher's side is its gamelink.ts).
+// The launcher opens a named pipe for each game start and passes
 // its name and a key in RV_PIPE and RV_PIPE_KEY; both are read once and removed from the environment, and neither is
 // logged. One background thread owns the pipe (overlapped reads and writes, so a waiting read never blocks a write),
 // reconnects every two seconds while the launcher is away, and speaks newline-delimited JSON:

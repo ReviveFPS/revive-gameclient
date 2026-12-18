@@ -7,14 +7,14 @@ global function RvPartyScene_CamSave
 global function RvPartyScene_OnLobbyView
 global function RvPartyScene_ClientInit
 
-// The party line-up (R2Revive, Phase 4 work done early): in the lobby the 3D scene stands one pilot and titan per party
+// The party line-up (R2Revive): in the lobby the 3D scene stands one pilot and titan per party
 // member in multiplayer, you included; members the party row greys (launcher only, main menu, offline) do not count.
 // Alone, or with nobody else in multiplayer, the scene is the stock one. Twice a second the scene asks R2Revive for the
 // members (R2R_PartySceneMembers) and rebuilds when they change.
 //
 // Each member looks the way their own game describes itself: every game builds a "look" from its selected pilot and
 // titan loadouts (RvScene_MyLook) and hands it to R2Revive (R2R_PartySetMyLook), and members' looks come back with the
-// party. Nothing carries looks between players yet (the launcher and revive-api will), so for now every member is a
+// party. Nothing carries looks between players yet (the launcher and Revive's api will), so for now every member is a
 // stand-in built from YOUR other loadouts. The look, as JSON (one object, every field optional):
 //   { "v": 1,
 //     "pilot": { "suit", "race", "camo", "primary", "mods": [ ... ], "weaponSkin", "weaponCamo" },
@@ -29,7 +29,7 @@ global function RvPartyScene_ClientInit
 //                                            line (send it over to make it the default)
 // While camera mode is on those keys do nothing else in the game (R2Revive keeps them from the menus).
 
-// Layout (party line-up spike, 2026-11-30): pilots stand in a row at equal spacing with you in the middle (left of the
+// Layout: pilots stand in a row at equal spacing with you in the middle (left of the
 // middle gap when the party is even), each with a titan behind, and the camera pulls back further the bigger the party.
 // Console, for framing tests:
 //   script_client RvPartyScene_Show( 4 )                      a made-up party of 4 (1 = stock view, up to 6), members

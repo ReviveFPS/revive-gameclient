@@ -31,7 +31,7 @@ global struct ReviveReleaseNote
 }
 
 const string RV_NOTES_URL = "https://launcher.revivefps.com/client/release-notes.json"
-const string RV_NOTES_LOCAL_URL = "http://127.0.0.1:37015/release-notes.json" // revive-platform localnotes.ts
+const string RV_NOTES_LOCAL_URL = "http://127.0.0.1:37015/release-notes.json" // the launcher's localnotes.ts
 const float RV_NOTES_MAX_AGE = 300.0 // seconds before the main menu asks again
 const int RV_NOTES_TIMEOUT = 10 // seconds
 const int RV_NOTES_MAX = 200 // releases read from the file; the screen shows the newest ones

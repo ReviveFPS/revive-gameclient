@@ -1,8 +1,8 @@
 global function AddReviveFindGameMenu
 
-// R2Revive (Phase 3, 3D): Find Game in Revive mode. The stock Find Game screen (PlaylistMixtapeMenu: ui/
+// R2Revive: Find Game in Revive mode. The stock Find Game screen (PlaylistMixtapeMenu: ui/
 // menu_playlist_mixtape.nut and resource/ui/menus/playlist_mixtape.menu, copied unchanged as revive_find_game.menu),
-// with its modes from the Revive queue (revive-api's `offered`, in its order) instead of playlist variables. Play MP
+// with its modes from the Revive queue (the api's `offered`, in its order) instead of playlist variables. Play MP
 // starts the leader's search with the ticked modes; the lobby's matchmaking loop then shows the stock search screen
 // (ui/revive_queue.nut). The right side's promo tiles stay empty for now (later The Lab, weekly specials, private
 // match). The ticks are kept in the stock convar for them (match_mixtape_unchecked: the modes NOT ticked).
