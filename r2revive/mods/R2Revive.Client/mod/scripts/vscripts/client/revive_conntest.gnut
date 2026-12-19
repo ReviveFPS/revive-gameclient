@@ -19,10 +19,9 @@ const string RVCT_COMMAND = "rv_conntest_player"
 const int RVCT_SECONDS = 60
 const float RVCT_SERVER_GRACE = 3.0 // the server started a little after us: wait for its last second
 const float RVCT_RESULT_SHOWN = 25.0 // seconds the verdict stays on screen
-const int RVCT_BUNCHED_MS = 50 // packets this PC sends or receives: a usual longest pause above this is bunched (three 60 Hz ticks)
-// Moves as the server runs them. The game groups them a little by itself: a player who looked smooth measured about 70 ms,
-// even against a server on the same PC, and one who looked choppy about 86 ms.
-const int RVCT_ARRIVAL_BUNCHED_MS = 80
+// A usual longest pause above this: bunched. The game pauses a little by itself: players who looked smooth measured 50 to
+// 70 ms, both as sent and as the server runs the moves, and one who looked choppy about 86 ms.
+const int RVCT_BUNCHED_MS = 80
 const int RVCT_SORT = 4900 // under the invite prompt (5000)
 const vector RVCT_ACCENT = <1.0, 0.55, 0.1> // Revive orange
 const int RVCT_LINES = 7
@@ -294,12 +293,17 @@ table function RvCT_Summary( bool clientMeasured )
 		verdict = "no_server_data"
 		message = "The server sent too few measurements to judge your connection."
 	}
+	else if ( arrivalGap <= RVCT_BUNCHED_MS ) // what reaches the server is what others see
+	{
+		verdict = "smooth"
+		message = "Your moves reached the server smoothly (" + arrivals + " a second, pauses usually " + arrivalGap + " ms)."
+	}
 	else if ( haveClient && sentGap > RVCT_BUNCHED_MS )
 	{
 		verdict = "game_sends_bunched"
 		message = "Your game itself sent your moves in bunches (pauses usually " + sentGap + " ms). Something on this PC holds them back: a VPN, a network booster, or a very busy PC."
 	}
-	else if ( arrivalGap > RVCT_ARRIVAL_BUNCHED_MS )
+	else
 	{
 		verdict = "bunched_on_the_way"
 		if ( haveClient )
@@ -307,12 +311,7 @@ table function RvCT_Summary( bool clientMeasured )
 		else
 			message = "Your moves reached the server in bunches (pauses usually " + arrivalGap + " ms), so others may see you jump. Wi-Fi is a common cause: if you use it, try a cable."
 	}
-	else
-	{
-		verdict = "smooth"
-		message = "Your moves reached the server smoothly (" + arrivals + " a second, pauses usually " + arrivalGap + " ms)."
-	}
-	if ( haveClient && receivedGap > RVCT_BUNCHED_MS + 30 )
+	if ( haveClient && receivedGap > RVCT_BUNCHED_MS )
 		message += " Updates from the server also reached you in bunches (pauses usually " + receivedGap + " ms)."
 
 	return {
