@@ -1,8 +1,58 @@
-> **R2Revive** is Revive's fork of [NorthstarLauncher](https://github.com/R2Northstar/NorthstarLauncher) by the
-> R2Northstar team and its contributors, used under the MIT License (see [LICENSE](LICENSE), which must stay as it is).
-> Revive's own tooling and changes are described in [r2revive/README.md](r2revive/README.md). Every client release
-> carries Northstar's license notices (`THIRD-PARTY-NOTICES.txt`, written by revive-platform's stage-client), and the
-> launcher and the game's main menu credit Northstar.
+# Revive game client
+
+The game client of [Revive](https://revivefps.com), a fan-made service for Titanfall 2, built on Northstar. It is a
+fork of [NorthstarLauncher](https://github.com/R2Northstar/NorthstarLauncher): Northstar's DLL and launcher with
+Revive's changes, plus Revive's client mods in [`r2revive/mods`](r2revive/mods).
+
+Revive is not affiliated with or endorsed by Electronic Arts, Respawn Entertainment or the Northstar project.
+
+## Two modes
+
+The Revive launcher starts the game in one of two modes:
+
+- **EA mode** plays on EA's official servers, like the plain game.
+- **Revive mode** plays on Revive's own servers. It adds Revive friends and parties in the game's lobby, Find Game,
+  release notes in the main menu, and gameplay changes that exist only in Revive mode, such as the Pilot Hunter kit.
+
+Both modes add a Max FPS setting, a field of view up to 120 and a log of your match stats, kept on your PC.
+
+## Getting it
+
+Players don't install this repository by hand: the [Revive launcher](https://github.com/ReviveFPS/revive-launcher)
+installs the client and keeps it up to date.
+
+## Building
+
+You need Windows and Visual Studio 2022 Community with the "Desktop development with C++" workload, which brings
+CMake and Ninja.
+
+```
+git clone --recurse-submodules https://github.com/ReviveFPS/revive-gameclient.git
+cd revive-gameclient
+r2revive\build.cmd
+```
+
+The build lands in `build\game`. [r2revive/README.md](r2revive/README.md) explains how to install a build into the game
+for testing, and how Revive's parts work. Northstar's own build guide is [BUILD.md](BUILD.md).
+
+Revive's servers and online services are not part of this repository.
+
+## License
+
+The code is under the MIT License in [LICENSE](LICENSE): Northstar's code under the R2Northstar team's copyright, and
+Revive's changes under the same terms.
+
+The license does not cover:
+
+- the Revive name and logo;
+- Titanfall 2 itself, or anything copied from or based on it, such as the game's scripts, menu files and images in
+  `r2revive/mods`. These belong to Respawn Entertainment and Electronic Arts.
+
+Thank you to the R2Northstar team and everyone who built Northstar. Revive would not exist without it.
+
+---
+
+*Northstar's original README follows.*
 
 # NorthstarLauncher
 ![Build Status](https://github.com/R2Northstar/NorthstarLauncher/actions/workflows/ci.yml/badge.svg)
