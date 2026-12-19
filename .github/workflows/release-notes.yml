@@ -36,7 +36,7 @@ jobs:
       contents: read
       id-token: write # the release role trusts only this repo's main branch
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: |
             r2revive/client-version.txt

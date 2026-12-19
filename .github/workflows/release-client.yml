@@ -31,7 +31,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       release: ${{ steps.version.outputs.release }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: |
             r2revive/client-version.txt
@@ -74,11 +74,11 @@ jobs:
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1' # the release scripts need the launcher's packages, not Electron itself
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: revive-gameclient
           submodules: 'true'
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: ReviveFPS/revive-launcher
           path: revive-launcher
