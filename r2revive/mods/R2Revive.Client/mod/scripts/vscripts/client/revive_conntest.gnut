@@ -24,7 +24,12 @@ const float RVCT_RESULT_SHOWN = 25.0 // seconds the verdict stays on screen
 const int RVCT_BUNCHED_MS = 80
 const int RVCT_SORT = 4900 // under the invite prompt (5000)
 const vector RVCT_ACCENT = <1.0, 0.55, 0.1> // Revive orange
-const int RVCT_LINES = 7
+const int RVCT_LINES = 13 // the title and up to 12 lines; the box is as tall as what it shows
+// Sizes for a 1080p screen. A letter of the HUD font is as wide as its size, so a line of RVCT_WRAP letters fits the box.
+const int RVCT_WRAP = 44
+const float RVCT_FONT = 16.0
+const float RVCT_LINE_HEIGHT = 24.0
+const float RVCT_BOX_WIDTH = 744.0 // RVCT_WRAP * RVCT_FONT + 20 on each side
 
 struct
 {
@@ -174,7 +179,7 @@ void function RvCT_Run()
 	if ( file.aborted )
 	{
 		GetLocalClientPlayer().ClientCommand( RVCT_COMMAND + " stop" )
-		RvCT_ShowText( "Connection test stopped", RvCT_Wrap( file.abortMessage, 52 ) )
+		RvCT_ShowText( "Connection test stopped", RvCT_Wrap( file.abortMessage, RVCT_WRAP ) )
 		wait 8.0
 		RvCT_DestroyBox()
 		return
@@ -186,7 +191,7 @@ void function RvCT_Run()
 
 	table summary = RvCT_Summary( clientMeasured )
 	string verdict = expect string( summary.verdict )
-	array<string> words = RvCT_Wrap( expect string( summary.message ), 52 )
+	array<string> words = RvCT_Wrap( expect string( summary.message ), RVCT_WRAP )
 	words.append( "" )
 	words.append( "Sending the result to Revive..." )
 	RvCT_ShowText( "Connection test done", words )
@@ -212,11 +217,11 @@ string function RvCT_UploadWords( int state )
 		case 2:
 			return "Sent to Revive. Thank you!"
 		case 4:
-			return "Revive isn't collecting connection tests right now."
+			return "Revive isn't collecting tests right now."
 		case 5:
-			return "You sent one a moment ago; this one wasn't sent."
+			return "You just sent one; this one wasn't sent."
 		case 6:
-			return "Not signed in to Revive, so the result wasn't sent."
+			return "Not signed in, so the result wasn't sent."
 	}
 	return "Couldn't send the result to Revive."
 }
@@ -398,18 +403,18 @@ void function RvCT_ShowLive( int secondsLeft, bool clientMeasured )
 	if ( file.client.len() > 0 && clientMeasured )
 	{
 		array<int> c = file.client[ file.client.len() - 1 ]
-		words.append( "Your game sent        " + RvCT_PerSecond( c[ 1 ], c[ 0 ] ) + " a second, longest pause " + c[ 2 ] + " ms" )
-		words.append( "From the server       " + RvCT_PerSecond( c[ 4 ], c[ 0 ] ) + " a second, longest pause " + c[ 5 ] + " ms" )
+		words.append( "Your game sent   " + RvCT_PerSecond( c[ 1 ], c[ 0 ] ) + "/s, longest pause " + c[ 2 ] + " ms" )
+		words.append( "From the server  " + RvCT_PerSecond( c[ 4 ], c[ 0 ] ) + "/s, longest pause " + c[ 5 ] + " ms" )
 	}
 	else
 	{
-		words.append( "Your game's packets can't be timed in this build" )
+		words.append( "This build can't time your game's packets" )
 		words.append( "" )
 	}
 	if ( file.server.len() > 0 )
 	{
 		array<int> s = file.server[ file.server.len() - 1 ]
-		words.append( "Server received       " + RvCT_PerSecond( s[ 2 ], s[ 1 ] ) + " a second, longest pause " + s[ 3 ] + " ms" )
+		words.append( "Server received  " + RvCT_PerSecond( s[ 2 ], s[ 1 ] ) + "/s, longest pause " + s[ 3 ] + " ms" )
 		words.append( "Moves per batch, most " + s[ 6 ] + "      Ping " + s[ 9 ] + " ms" )
 	}
 	else
@@ -429,6 +434,13 @@ void function RvCT_ShowText( string title, array<string> words )
 	RuiSetString( file.lines[ 0 ], "msgText", title )
 	for ( int i = 1; i < file.lines.len(); i++ )
 		RuiSetString( file.lines[ i ], "msgText", i - 1 < words.len() ? words[ i - 1 ] : "" )
+
+	// The first box is the background: fit it to the lines shown.
+	int shown = words.len()
+	if ( shown > RVCT_LINES - 1 )
+		shown = RVCT_LINES - 1
+	float height = ( 64.0 + shown * RVCT_LINE_HEIGHT ) * file.scale
+	RuiTopology_UpdatePos( file.topos[ 0 ], < file.x, file.y, 0 >, < RVCT_BOX_WIDTH * file.scale, 0, 0 >, < 0, height, 0 > )
 }
 
 var function RvCT_Text( float x, float y, float size, vector color )
@@ -463,15 +475,15 @@ void function RvCT_CreateBox()
 	file.scale = file.screenHeight / 1080.0 * 0.8 // 1080p numbers drawn at 80%, like the invite prompt
 	float s = file.scale
 	file.x = 40.0 * s
-	file.y = 300.0 * s
-	float width = 640.0 * s
-	float height = ( 30.0 + RVCT_LINES * 30.0 ) * s
+	file.y = 360.0 * s // below the minimap
+	float width = RVCT_BOX_WIDTH * s
+	float height = 64.0 * s // RvCT_ShowText fits it to the text
 
 	RvCT_Box( file.x, file.y, width, height, <0.035, 0.035, 0.04>, 0.85, RVCT_SORT )
 	RvCT_Box( file.x, file.y, width, 3.0 * s, RVCT_ACCENT, 1.0, RVCT_SORT + 1 )
-	file.lines.append( RvCT_Text( file.x + 20.0 * s, file.y + 14.0 * s, 26.0, <1.0, 1.0, 1.0> ) )
+	file.lines.append( RvCT_Text( file.x + 20.0 * s, file.y + 14.0 * s, 24.0, <1.0, 1.0, 1.0> ) )
 	for ( int i = 1; i < RVCT_LINES; i++ )
-		file.lines.append( RvCT_Text( file.x + 20.0 * s, file.y + ( 20.0 + i * 30.0 ) * s, 21.0, <0.82, 0.82, 0.82> ) )
+		file.lines.append( RvCT_Text( file.x + 20.0 * s, file.y + ( 26.0 + i * RVCT_LINE_HEIGHT ) * s, RVCT_FONT, <0.82, 0.82, 0.82> ) )
 	array<string> words = [ "Keep playing normally." ]
 	RvCT_ShowText( "Connection test: starting", words )
 }
