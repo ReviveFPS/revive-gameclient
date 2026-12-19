@@ -50,13 +50,13 @@ jobs:
       - uses: aws-actions/configure-aws-credentials@v4
         if: github.ref == 'refs/heads/main'
         with:
-          role-to-assume: ${{ vars.AWS_RELEASE_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
+          role-to-assume: ${{ secrets.AWS_RELEASE_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
       - name: Publish
         if: github.ref == 'refs/heads/main'
         run: >
           aws s3 cp r2revive/release-notes.json
-          s3://${{ vars.REVIVE_UPDATES_BUCKET }}/client/release-notes.json
+          s3://${{ secrets.REVIVE_UPDATES_BUCKET }}/client/release-notes.json
           --content-type application/json
           --cache-control "public, max-age=60"
       - name: Summary

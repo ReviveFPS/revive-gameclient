@@ -3,9 +3,9 @@
 # within the hour, or at their next start, and install it while the game is closed. Any other push only looks.
 #
 # Builds Northstar.dll and R2ReviveLauncher.exe here, stages the client with the Revive launcher's stage-client.mjs
-# (the Northstar release Revive's game servers run, R2Revive's mods, both profiles) and publishes it with
-# release-client.mjs, signed by a key whose public key every launcher carries. The launcher and game server
-# repositories are checked out with read-only deploy keys (REVIVE_PLATFORM_DEPLOY_KEY, REVIVE_GAMESERVER_DEPLOY_KEY).
+# (the Northstar release in r2revive/northstar-release.txt, R2Revive's mods, both profiles) and publishes it with
+# release-client.mjs, signed by a key whose public key every launcher carries. The names of Revive's own services are
+# repository secrets, so they stay out of the public logs.
 # To roll back, run `pnpm release-client --rollback <version>` from the Revive launcher's repository.
 name: Release client
 
@@ -74,58 +74,49 @@ jobs:
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1' # the release scripts need the launcher's packages, not Electron itself
     steps:
-      # Side by side, the way stage-client.mjs finds them: R2Revive, revive-platform, revive-gameserver.
       - uses: actions/checkout@v4
         with:
-          path: R2Revive
+          path: revive-gameclient
           submodules: 'true'
       - uses: actions/checkout@v4
         with:
-          repository: ReviveFPS/revive-platform
-          path: revive-platform
-          ssh-key: ${{ secrets.REVIVE_PLATFORM_DEPLOY_KEY }}
-      - uses: actions/checkout@v4
-        with:
-          repository: ReviveFPS/revive-gameserver
-          path: revive-gameserver
-          ssh-key: ${{ secrets.REVIVE_GAMESERVER_DEPLOY_KEY }}
-          sparse-checkout: Dockerfile
-          sparse-checkout-cone-mode: false
+          repository: ReviveFPS/revive-launcher
+          path: revive-launcher
 
       # The same build as r2revive\build.cmd. No version stamping here: the tree must stay clean, or
       # release-client refuses the build as "-dirty".
       - uses: ilammy/msvc-dev-cmd@v1
       - name: Configure
-        working-directory: R2Revive
+        working-directory: revive-gameclient
         run: cmake -G Ninja -B build -DCMAKE_BUILD_TYPE:STRING=Release
       - name: Build
-        working-directory: R2Revive
+        working-directory: revive-gameclient
         run: cmake --build build
 
       - uses: pnpm/action-setup@v4
         with:
-          package_json_file: revive-platform/package.json
+          package_json_file: revive-launcher/package.json
       - uses: actions/setup-node@v4
         with:
-          node-version-file: revive-platform/.nvmrc
+          node-version-file: revive-launcher/.nvmrc
           cache: pnpm
-          cache-dependency-path: revive-platform/pnpm-lock.yaml
-      - name: Install revive-platform
-        working-directory: revive-platform
+          cache-dependency-path: revive-launcher/pnpm-lock.yaml
+      - name: Install the release scripts
+        working-directory: revive-launcher
         run: pnpm install --frozen-lockfile
       - name: Stage the client
-        working-directory: revive-platform
-        run: pnpm --filter @revive/launcher run stage-client
+        working-directory: revive-launcher
+        run: pnpm --filter @revive/launcher run stage-client --r2revive "$env:GITHUB_WORKSPACE\revive-gameclient"
 
       - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_RELEASE_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
+          role-to-assume: ${{ secrets.AWS_RELEASE_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
       - name: Publish
-        working-directory: revive-platform
+        working-directory: revive-launcher
         env:
-          REVIVE_UPDATES_BUCKET: ${{ vars.REVIVE_UPDATES_BUCKET }}
-          REVIVE_CLIENT_SIGNING_KMS_KEY: ${{ vars.CLIENT_SIGNING_KMS_KEY }}
+          REVIVE_UPDATES_BUCKET: ${{ secrets.REVIVE_UPDATES_BUCKET }}
+          REVIVE_CLIENT_SIGNING_KMS_KEY: ${{ secrets.CLIENT_SIGNING_KMS_KEY }}
         run: pnpm --filter @revive/launcher run release-client
       - name: Summary
         shell: bash
@@ -133,5 +124,5 @@ jobs:
           {
             echo "### Client ${{ needs.check.outputs.version }} released"
             echo
-            echo "R2Revive $(git -C R2Revive rev-parse --short HEAD). Launchers pick it up within the hour or at their next start."
+            echo "R2Revive $(git -C revive-gameclient rev-parse --short HEAD). Launchers pick it up within the hour or at their next start."
           } >> "$GITHUB_STEP_SUMMARY"
