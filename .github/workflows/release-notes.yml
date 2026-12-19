@@ -29,6 +29,8 @@ concurrency:
 
 jobs:
   publish:
+    # Off until the repository variable RELEASES_ENABLED is true.
+    if: vars.RELEASES_ENABLED == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read

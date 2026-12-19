@@ -24,6 +24,8 @@ concurrency:
 
 jobs:
   check:
+    # Off until the repository variable RELEASES_ENABLED is true.
+    if: vars.RELEASES_ENABLED == 'true'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
