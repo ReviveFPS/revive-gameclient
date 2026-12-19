@@ -19,7 +19,10 @@ const string RVCT_COMMAND = "rv_conntest_player"
 const int RVCT_SECONDS = 60
 const float RVCT_SERVER_GRACE = 3.0 // the server started a little after us: wait for its last second
 const float RVCT_RESULT_SHOWN = 25.0 // seconds the verdict stays on screen
-const int RVCT_BUNCHED_MS = 50 // a usual longest pause above this: moves come in bunches (three 60 Hz ticks)
+const int RVCT_BUNCHED_MS = 50 // packets this PC sends or receives: a usual longest pause above this is bunched (three 60 Hz ticks)
+// Moves as the server runs them. The game groups them a little by itself: a player who looked smooth measured about 70 ms,
+// even against a server on the same PC, and one who looked choppy about 86 ms.
+const int RVCT_ARRIVAL_BUNCHED_MS = 80
 const int RVCT_SORT = 4900 // under the invite prompt (5000)
 const vector RVCT_ACCENT = <1.0, 0.55, 0.1> // Revive orange
 const int RVCT_LINES = 7
@@ -196,6 +199,8 @@ void function RvCT_Run()
 	words[ words.len() - 1 ] = RvCT_UploadWords( R2R_ConnTestUploadState() )
 	RvCT_ShowText( "Connection test done", words )
 	printt( "[R2Revive] connection test:", verdict, "upload state", R2R_ConnTestUploadState() )
+	printt( "[R2Revive] connection test: sent/s", summary.clientSentPerS, "gap", summary.clientSendGapMs, "received/s", summary.clientReceivedPerS, "gap", summary.clientReceiveGapMs, "fps", summary.clientFps )
+	printt( "[R2Revive] connection test: server arrivals/s", summary.serverArrivalsPerS, "gap", summary.serverArrivalGapMs, "moves/s", summary.serverMovesPerS, "burst", summary.serverBurst, "lost", summary.serverLost, "ping", summary.pingMs )
 
 	wait RVCT_RESULT_SHOWN
 	RvCT_DestroyBox()
@@ -294,13 +299,13 @@ table function RvCT_Summary( bool clientMeasured )
 		verdict = "game_sends_bunched"
 		message = "Your game itself sent your moves in bunches (pauses usually " + sentGap + " ms). Something on this PC holds them back: a VPN, a network booster, or a very busy PC."
 	}
-	else if ( arrivalGap > RVCT_BUNCHED_MS )
+	else if ( arrivalGap > RVCT_ARRIVAL_BUNCHED_MS )
 	{
 		verdict = "bunched_on_the_way"
 		if ( haveClient )
-			message = "Your game sent your moves evenly (" + sent + " a second), but they reached the server in bunches (pauses usually " + arrivalGap + " ms). Something between this PC and the server groups them. Wi-Fi is the usual cause: try a network cable."
+			message = "Your game sent your moves evenly (" + sent + " a second), but they reached the server in bunches (pauses usually " + arrivalGap + " ms). Something between this PC and the server may be grouping them. Wi-Fi is a common cause: if you use it, try a cable."
 		else
-			message = "Your moves reached the server in bunches (pauses usually " + arrivalGap + " ms), so others may see you jump. Wi-Fi is the usual cause: try a network cable."
+			message = "Your moves reached the server in bunches (pauses usually " + arrivalGap + " ms), so others may see you jump. Wi-Fi is a common cause: if you use it, try a cable."
 	}
 	else
 	{
