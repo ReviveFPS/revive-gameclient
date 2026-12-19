@@ -1,4 +1,5 @@
 global function RvConnTest_ClientInit
+global function RvConnTest_AskMenu
 global function RvConnTest_Begin
 
 // R2Revive: the in-game Connection test (alpha), the client's side. Playtests showed some players' moves reaching the
@@ -12,6 +13,9 @@ global function RvConnTest_Begin
 // anywhere. The result goes to Revive's gateway (R2R_ConnTestUpload) and is stored by Revive's api for looking at patterns
 // across players.
 
+// The command sent to the server. ClientCommand types into this PC's own console, which forwards only names it doesn't
+// know: "rv_conntest" itself is a console variable (conntest.cpp), so that name would set it here and never be sent.
+const string RVCT_COMMAND = "rv_conntest_player"
 const int RVCT_SECONDS = 60
 const float RVCT_SERVER_GRACE = 3.0 // the server started a little after us: wait for its last second
 const float RVCT_RESULT_SHOWN = 25.0 // seconds the verdict stays on screen
@@ -22,6 +26,7 @@ const int RVCT_LINES = 7
 
 struct
 {
+	bool offered // this match's server answered our hello
 	bool running
 	bool aborted
 	string abortMessage
@@ -44,6 +49,9 @@ struct
 
 void function RvConnTest_ClientInit()
 {
+	if ( IsLobby() )
+		return
+
 	AddServerToClientStringCommandCallback( "rv_conntest_on", RvCT_OnOffered )
 	AddServerToClientStringCommandCallback( "rv_conntest_off", RvCT_OnOff )
 	AddServerToClientStringCommandCallback( "rv_conntest_busy", RvCT_OnBusy )
@@ -54,16 +62,34 @@ void function RvConnTest_ClientInit()
 }
 
 // The server answers rv_conntest_on when it offers the test; a server without it says nothing and the button explains.
+// Asked a few times, as the first one can go out while the level is still loading.
 void function RvCT_AskServer()
 {
-	while ( !IsValid( GetLocalClientPlayer() ) )
-		WaitFrame()
-	GetLocalClientPlayer().ClientCommand( "rv_conntest hello" )
+	for ( int i = 0; i < 5 && !file.offered; i++ )
+	{
+		while ( !IsValid( GetLocalClientPlayer() ) )
+			WaitFrame()
+		GetLocalClientPlayer().ClientCommand( RVCT_COMMAND + " hello" )
+		wait 3.0
+	}
 }
 
 void function RvCT_OnOffered( array<string> args )
 {
-	RunUIScript( "RvConnTest_SetAvailable", true )
+	if ( !file.offered )
+		printt( "[R2Revive] connection test: offered by this server" )
+	file.offered = true
+}
+
+// The menu's button was pressed: tell it what to show. The state lives here, as this VM starts fresh with every level.
+void function RvConnTest_AskMenu()
+{
+	string state = "unavailable"
+	if ( file.running )
+		state = "running"
+	else if ( file.offered )
+		state = "ready"
+	RunUIScript( "RvConnTest_ShowDialog", state )
 }
 
 void function RvCT_OnOff( array<string> args )
@@ -120,13 +146,12 @@ void function RvCT_Run()
 		{
 			R2R_ConnTestClientStop()
 			file.running = false
-			RunUIScript( "RvConnTest_SetRunning", false )
 		}
 	)
 
 	RvCT_CreateBox()
 	bool clientMeasured = R2R_ConnTestClientStart()
-	GetLocalClientPlayer().ClientCommand( "rv_conntest start" )
+	GetLocalClientPlayer().ClientCommand( RVCT_COMMAND + " start" )
 
 	for ( int second = 1; second <= RVCT_SECONDS; second++ )
 	{
@@ -146,7 +171,7 @@ void function RvCT_Run()
 
 	if ( file.aborted )
 	{
-		GetLocalClientPlayer().ClientCommand( "rv_conntest stop" )
+		GetLocalClientPlayer().ClientCommand( RVCT_COMMAND + " stop" )
 		RvCT_ShowText( "Connection test stopped", RvCT_Wrap( file.abortMessage, 52 ) )
 		wait 8.0
 		RvCT_DestroyBox()

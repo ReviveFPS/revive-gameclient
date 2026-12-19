@@ -1,54 +1,32 @@
-global function InitReviveConnTestUI
-global function RvConnTest_SetAvailable
-global function RvConnTest_SetRunning
 global function RvConnTest_OnButton
+global function RvConnTest_ShowDialog
 
 // R2Revive: the Connection test button in the in-match menu (menu_ingame.nut). Alpha only: it measures for 60 seconds how
 // evenly the player's moves reach the server, to find out why some players look choppy to others. The client VM
-// (client/revive_conntest.gnut) runs the test, shows it on the HUD and uploads the result; it tells this menu whether the
-// server offers the test (RvConnTest_SetAvailable) and whether one is running (RvConnTest_SetRunning).
-
-struct
-{
-	bool available
-	bool running
-} file
-
-void function InitReviveConnTestUI()
-{
-	AddUICallback_OnLevelInit( RvConnTest_OnLevelInit )
-}
-
-void function RvConnTest_OnLevelInit()
-{
-	// Every match asks again: the client VM says so once its server answers.
-	file.available = false
-	file.running = false
-}
-
-void function RvConnTest_SetAvailable( bool available )
-{
-	file.available = available
-}
-
-void function RvConnTest_SetRunning( bool running )
-{
-	file.running = running
-}
+// (client/revive_conntest.gnut) runs the test, shows it on the HUD and uploads the result. It also knows whether the server
+// offers the test and whether one is running, so the button asks it first and it answers with RvConnTest_ShowDialog.
 
 void function RvConnTest_OnButton( var button )
+{
+	if ( !IsConnected() || IsLobby() )
+		return
+	RunClientScript( "RvConnTest_AskMenu" )
+}
+
+// state: "unavailable", "running" or "ready"
+void function RvConnTest_ShowDialog( string state )
 {
 	DialogData dialogData
 	dialogData.header = "Connection test"
 
-	if ( !file.available )
+	if ( state == "unavailable" )
 	{
 		dialogData.message = "The connection test isn't available on this server."
 		AddDialogButton( dialogData, "#OK" )
 		OpenDialog( dialogData )
 		return
 	}
-	if ( file.running )
+	if ( state == "running" )
 	{
 		dialogData.message = "A connection test is already running. Its results are on your screen."
 		AddDialogButton( dialogData, "#OK" )
@@ -83,7 +61,6 @@ void function RvConnTest_Start( string connection )
 {
 	if ( !IsConnected() || IsLobby() )
 		return
-	file.running = true
 	RunClientScript( "RvConnTest_Begin", connection )
 	// Back to the match: the test runs while the player plays.
 	CloseAllMenus()

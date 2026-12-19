@@ -89,10 +89,7 @@
 		},
 		{
 			"Path": "ui/revive_conntest.nut",
-			"RunOn": "UI",
-			"UICallback": {
-				"After": "InitReviveConnTestUI"
-			}
+			"RunOn": "UI"
 		},
 		{
 			"Path": "client/revive_conntest.gnut",
