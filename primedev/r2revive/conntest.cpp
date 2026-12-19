@@ -95,8 +95,8 @@ namespace
 
 	struct Peer
 	{
-		uint32_t ip = 0; // network order
-		uint16_t port = 0;
+		std::array<uint8_t, 16> ip {}; // IPv6; IPv4 addresses as ::ffff:a.b.c.d
+		uint16_t port = 0; // network order
 		Moments sent;
 		Moments received;
 	};
@@ -126,21 +126,45 @@ namespace
 	SendToFn o_sendto = nullptr;
 	RecvFromFn o_recvfrom = nullptr;
 
+	// The engine's sockets are IPv6, also for IPv4 servers (::ffff:a.b.c.d). Plain IPv4 addresses are taken too.
+	bool ReadAddress(const sockaddr* address, int length, std::array<uint8_t, 16>& ip, uint16_t& port)
+	{
+		if (!address || length < static_cast<int>(sizeof(sockaddr_in)))
+			return false;
+		if (address->sa_family == AF_INET6 && length >= static_cast<int>(sizeof(sockaddr_in6)))
+		{
+			const sockaddr_in6* in6 = reinterpret_cast<const sockaddr_in6*>(address);
+			memcpy(ip.data(), &in6->sin6_addr, ip.size());
+			port = in6->sin6_port;
+			return true;
+		}
+		if (address->sa_family == AF_INET)
+		{
+			const sockaddr_in* in = reinterpret_cast<const sockaddr_in*>(address);
+			ip = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF};
+			memcpy(ip.data() + 12, &in->sin_addr, 4);
+			port = in->sin_port;
+			return true;
+		}
+		return false;
+	}
+
 	// Caller holds the mutex.
 	Peer* FindPeer(ClientState& c, const sockaddr* address, int length, bool add)
 	{
-		if (!address || length < static_cast<int>(sizeof(sockaddr_in)) || address->sa_family != AF_INET)
+		std::array<uint8_t, 16> ip;
+		uint16_t port;
+		if (!ReadAddress(address, length, ip, port))
 			return nullptr;
-		const sockaddr_in* in = reinterpret_cast<const sockaddr_in*>(address);
 		for (int i = 0; i < c.peerCount; i++)
-			if (c.peers[i].ip == in->sin_addr.s_addr && c.peers[i].port == in->sin_port)
+			if (c.peers[i].ip == ip && c.peers[i].port == port)
 				return &c.peers[i];
 		if (!add || c.peerCount >= static_cast<int>(c.peers.size()))
 			return nullptr;
 		Peer& p = c.peers[c.peerCount++];
 		p = Peer {};
-		p.ip = in->sin_addr.s_addr;
-		p.port = in->sin_port;
+		p.ip = ip;
+		p.port = port;
 		return &p;
 	}
 
