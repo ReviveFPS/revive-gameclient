@@ -330,7 +330,7 @@ the client). Lines after a `game_start` belong to that game until the next `game
 
 | `event` | Fields |
 |---|---|
-| `game_start` | `schema`, `source` (`client`), `map`, `mode`, `local` (your name), `local_id`, `team`, `state`, `players` (name, id, team) |
+| `game_start` | `schema`, `source` (`client`), `map`, `mode`, `playlist` (`private_match` for a custom game; missing in older logs), `local` (your name), `local_id`, `team`, `state`, `players` (name, id, team) |
 | `game_state` | `state` (`Prematch`, `Playing`, `WinnerDetermined`, `Epilogue`, `Postmatch`, ...) |
 | `score` | `score_us`, `score_them`, `titans_us`, `titans_them`; the first when the match has synced, then at most every 5 s when any of them changed |
 | `game_end` | `result` (`win`/`loss`/`draw`), `score_us`, `score_them` (not in FFA), `scoreboard` (per player: name, id, team, score, assault, defense, kills, pilot_kills, titan_kills, npc_kills, assists, deaths) |

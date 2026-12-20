@@ -414,6 +414,7 @@ void function LogGameStart()
 		source = "client",
 		map = GetMapName(),
 		mode = GAMETYPE,
+		playlist = GetCurrentPlaylistName(), // "private_match" for a custom game
 		team = player.GetTeam(),
 		state = GameStateName( file.gameState ),
 		players = players
