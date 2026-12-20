@@ -2,6 +2,15 @@
 	"notes": [
 		{
 			"kind": "client",
+			"version": "0.3.14",
+			"date": "2026-12-20",
+			"lines": [
+				"Your EA loadouts can now come with you to Revive. Start the game once on EA servers and wait a few seconds in the multiplayer lobby: your pilot and titan loadouts, camos, faction, calling card and callsign icon are saved on your PC.",
+				"The next launcher update copies them to your Revive account."
+			]
+		},
+		{
+			"kind": "client",
 			"version": "0.3.13",
 			"date": "2026-12-14",
 			"lines": [
