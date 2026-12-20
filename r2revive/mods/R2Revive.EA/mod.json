@@ -11,6 +11,13 @@
 			"UICallback": {
 				"After": "InitReviveMaxFps"
 			}
+		},
+		{
+			"Path": "ui/menu_revive_loadout_capture.nut",
+			"RunOn": "UI",
+			"UICallback": {
+				"After": "InitReviveLoadoutCapture"
+			}
 		}
 	]
 }
