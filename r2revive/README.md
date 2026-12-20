@@ -157,6 +157,10 @@ The FOV setting goes to 120 in both modes: `mods\R2Revive.EA\` (EA mode's mod, s
 `video.menu`, and `primedev/r2revive/fovrange.cpp` raises the limit on a typed number from 110 to 120 in client.dll.
 The game itself allows `cl_fovScale` up to 1.7. Stim adds 15 degrees on top of the setting, so it still shows at 120.
 
+In EA mode, `menu_revive_loadout_capture.nut` (`mods\R2Revive.EA\`) saves the player's loadouts, faction, calling card and
+callsign icon to `R2ReviveEA\save_data\R2Revive.EA\ea_loadouts.json` in each lobby visit and after changes there. It only
+reads them from the game; the Revive launcher copies the file to the player's Revive account.
+
 Video settings also get a **Max FPS** row in both modes (under V-Sync): Auto (`fps_max -1`, the monitor's refresh rate),
 60 to 480, or Unlimited (`fps_max 0`). It is bound to `fps_max` in the same `video.menu` and applies at once;
 `ui/menu_revive_max_fps.nut` (in both mods) gives it its label and description. The stock engine clamps every frame-rate
