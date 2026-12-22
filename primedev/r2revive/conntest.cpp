@@ -1,19 +1,26 @@
 #include "r2revive/conntest.h"
 
 #include "client/r2client.h"
+#include "config/profile.h"
 #include "dedicated/dedicated.h"
+#include "engine/hoststate.h"
 #include "masterserver/masterserver.h"
 #include "squirrel/squirrel.h"
+#include "tier1/cmd.h"
 #include "tier1/convar.h"
+#include "r2r_client_version.h" // generated from r2revive/client-version.txt (primedev/Northstar.cmake)
 
 #include <rapidjson/document.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <fstream>
 #include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
 
 // R2Revive Connection test (alpha). Playtests showed players' movement reaching the server in bunches (a player's moves
 // arrived about 10 times a second, 15 at a time, so others saw them freeze and jump). The test answers where the
@@ -28,6 +35,14 @@
 // both sides on screen, and the client uploads the result to Revive's gateway (/revive/connection_test), which stores it
 // through Revive's api. Off unless the server has rv_conntest 1, which the api asks for on queue matches while its
 // setting diagnostics.connection_test is on. Meant to be switched off at beta.
+//
+// Network recording (rv_netrec, a console command in both modes, also on EA's servers): the client's side alone, kept
+// packet by packet, for comparing how the game sends and receives on EA's servers and on Revive's. Nothing runs unless
+// the command is typed, and nothing is sent anywhere: the result is a text file in <profile>/logs.
+//   rv_netrec [seconds]   records for 60 seconds (5 to 300), then writes logs/netrec-<start>.txt and prints a summary
+//   rv_netrec stop        ends a running recording now and writes it
+// The file has a header (map, frame and network settings), one row per second, then every packet to and from the game
+// server (time, size) and every frame.
 
 // masterserver/masterserver.cpp
 void SetCommonHttpClientOptions(CURL* curl);
@@ -168,9 +183,369 @@ namespace
 		return &p;
 	}
 
+	// ---------------------------------------------------------------------------------------------------------------
+	// Client: the network recording (rv_netrec).
+
+	constexpr double REC_DEFAULT_SECONDS = 60.0;
+	constexpr double REC_MIN_SECONDS = 5.0;
+	constexpr double REC_MAX_SECONDS = 300.0;
+	constexpr size_t REC_MAX_EVENTS = 1000000; // 8 MB; 300 seconds at 1000 frames a second fit
+
+	enum RecKind : uint8_t
+	{
+		REC_SENT = 0,
+		REC_RECEIVED = 1,
+		REC_FRAME = 2,
+	};
+
+	struct RecEvent
+	{
+		uint32_t us; // since the recording began
+		uint16_t bytes;
+		uint8_t kind;
+		uint8_t peer;
+	};
+
+	struct RecPeer
+	{
+		std::array<uint8_t, 16> ip {};
+		uint16_t port = 0;
+		int sent = 0;
+		int received = 0;
+	};
+
+	struct Recording
+	{
+		Clock::time_point started;
+		double seconds = REC_DEFAULT_SECONDS;
+		std::vector<RecEvent> events;
+		std::array<RecPeer, 8> peers;
+		int peerCount = 0;
+		std::string header;
+		std::string stamp;
+		fs::path dir;
+	};
+
+	struct RecorderState
+	{
+		std::mutex mutex;
+		std::atomic<bool> active = false;
+		Recording rec;
+	};
+
+	RecorderState& Recorder()
+	{
+		static RecorderState* state = new RecorderState; // never freed, like the client state
+		return *state;
+	}
+
+	uint32_t RecUs(Clock::time_point start, Clock::time_point now)
+	{
+		return static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::microseconds>(now - start).count());
+	}
+
+	void RecordPacket(RecKind kind, const sockaddr* address, int length, int bytes)
+	{
+		RecorderState& r = Recorder();
+		const Clock::time_point now = Clock::now();
+		std::array<uint8_t, 16> ip;
+		uint16_t port;
+		if (!ReadAddress(address, length, ip, port))
+			return;
+
+		std::lock_guard<std::mutex> lock(r.mutex);
+		Recording& rec = r.rec;
+		if (!r.active || rec.events.size() >= REC_MAX_EVENTS)
+			return;
+		int peer = -1;
+		for (int i = 0; i < rec.peerCount; i++)
+			if (rec.peers[i].ip == ip && rec.peers[i].port == port)
+				peer = i;
+		if (peer < 0)
+		{
+			// Only addresses the game itself sent to are kept.
+			if (kind != REC_SENT || rec.peerCount >= static_cast<int>(rec.peers.size()))
+				return;
+			peer = rec.peerCount++;
+			rec.peers[peer] = RecPeer {};
+			rec.peers[peer].ip = ip;
+			rec.peers[peer].port = port;
+		}
+		(kind == REC_SENT ? rec.peers[peer].sent : rec.peers[peer].received)++;
+		RecEvent event;
+		event.us = RecUs(rec.started, now);
+		event.bytes = static_cast<uint16_t>(std::clamp(bytes, 0, 65535));
+		event.kind = kind;
+		event.peer = static_cast<uint8_t>(peer);
+		rec.events.push_back(event);
+	}
+
+	// One stream of a recording (packets sent, packets received, frames), a second at a time.
+	struct RecStream
+	{
+		bool have = false;
+		uint32_t last = 0;
+		int count = 0;
+		int bytes = 0;
+		uint32_t gapMax = 0;
+		int stalls = 0;
+		std::vector<uint32_t> gaps; // every gap of the recording, microseconds
+
+		void Add(uint32_t us, int size)
+		{
+			count++;
+			bytes += size;
+			if (have)
+			{
+				const uint32_t gap = us - last;
+				gaps.push_back(gap);
+				gapMax = std::max(gapMax, gap);
+				if (gap > static_cast<uint32_t>(STALL_SECONDS * 1000000.0))
+					stalls++;
+			}
+			have = true;
+			last = us;
+		}
+
+		void NextSecond()
+		{
+			count = bytes = stalls = 0;
+			gapMax = 0;
+		}
+
+		// The gap that `percent` of all gaps stay under, in milliseconds.
+		double GapMs(size_t percent)
+		{
+			if (gaps.empty())
+				return 0.0;
+			std::sort(gaps.begin(), gaps.end());
+			return gaps[std::min(gaps.size() - 1, gaps.size() * percent / 100)] / 1000.0;
+		}
+	};
+
+	int Median(std::vector<int> values)
+	{
+		if (values.empty())
+			return 0;
+		std::sort(values.begin(), values.end());
+		return values[values.size() / 2];
+	}
+
+	int RoundMs(uint32_t us)
+	{
+		return static_cast<int>((us + 500) / 1000);
+	}
+
+	// Runs on its own thread: the recording is no longer shared.
+	void WriteRecording(Recording rec)
+	{
+		// The game server gets far more packets than anything else the game talks to.
+		int server = -1;
+		for (int i = 0; i < rec.peerCount; i++)
+			if (server < 0 || rec.peers[i].sent > rec.peers[server].sent)
+				server = i;
+
+		std::string out = rec.header;
+		out += fmt::format("# addresses the game sent to: {}; packets sent/received each:", rec.peerCount);
+		for (int i = 0; i < rec.peerCount; i++)
+			out += fmt::format(" {}/{}{}", rec.peers[i].sent, rec.peers[i].received, i == server ? " (game server, the only one below)" : "");
+		out += "\n# gaps are the longest pause inside that second, stalls the pauses over 50 ms\n";
+		out += "# second sent sent_gap_ms sent_stalls sent_bytes received received_gap_ms received_stalls received_bytes frames "
+			   "frame_gap_ms\n";
+
+		RecStream sent, received, frames;
+		std::vector<int> sentPerS, sentGap, receivedPerS, receivedGap, framesPerS;
+		uint32_t second = 0;
+		uint32_t lastUs = 0;
+		const auto closeSecond = [&]()
+		{
+			out += fmt::format(
+				"S {} {} {} {} {} {} {} {} {} {} {}\n",
+				second + 1,
+				sent.count,
+				RoundMs(sent.gapMax),
+				sent.stalls,
+				sent.bytes,
+				received.count,
+				RoundMs(received.gapMax),
+				received.stalls,
+				received.bytes,
+				frames.count,
+				RoundMs(frames.gapMax));
+			sentPerS.push_back(sent.count);
+			sentGap.push_back(RoundMs(sent.gapMax));
+			receivedPerS.push_back(received.count);
+			receivedGap.push_back(RoundMs(received.gapMax));
+			framesPerS.push_back(frames.count);
+			sent.NextSecond();
+			received.NextSecond();
+			frames.NextSecond();
+			second++;
+		};
+		for (const RecEvent& e : rec.events)
+		{
+			if (e.kind != REC_FRAME && e.peer != server)
+				continue;
+			while (e.us >= (second + 1) * 1000000u)
+				closeSecond();
+			(e.kind == REC_SENT ? sent : e.kind == REC_RECEIVED ? received : frames).Add(e.us, e.bytes);
+			lastUs = e.us;
+		}
+		// A last part second counts when it is most of a second.
+		if (lastUs >= second * 1000000u + 900000u)
+			closeSecond();
+
+		out += "# every packet to (s) and from (r) the game server and every frame (f): kind, milliseconds since the start, bytes\n";
+		for (const RecEvent& e : rec.events)
+		{
+			if (e.kind == REC_FRAME)
+				out += fmt::format("f {:.3f}\n", e.us / 1000.0);
+			else if (e.peer == server)
+				out += fmt::format("{} {:.3f} {}\n", e.kind == REC_SENT ? 's' : 'r', e.us / 1000.0, e.bytes);
+		}
+
+		const fs::path path = rec.dir / fmt::format("netrec-{}.txt", rec.stamp);
+		std::error_code error;
+		fs::create_directories(rec.dir, error);
+		std::ofstream file(path, std::ios::binary | std::ios::trunc);
+		file << out;
+		file.close();
+		if (!file)
+		{
+			spdlog::error("[R2Revive] network recording: could not write {}", path.string());
+			return;
+		}
+
+		spdlog::info("[R2Revive] network recording done: {} seconds, written to {}", second, path.string());
+		if (server < 0)
+		{
+			spdlog::info("[R2Revive]   the game sent no packets: record while in a match");
+			return;
+		}
+		spdlog::info(
+			"[R2Revive]   sent {} packets a second, pause between them usually {:.0f} ms, 95% under {:.0f} ms, longest in a typical "
+			"second {} ms",
+			Median(sentPerS),
+			sent.GapMs(50),
+			sent.GapMs(95),
+			Median(sentGap));
+		spdlog::info(
+			"[R2Revive]   received {} a second, pause usually {:.0f} ms, 95% under {:.0f} ms, longest in a typical second {} ms; {} "
+			"frames a second",
+			Median(receivedPerS),
+			received.GapMs(50),
+			received.GapMs(95),
+			Median(receivedGap),
+			Median(framesPerS));
+	}
+
+	// Caller holds the mutex. Ends the recording and writes it on another thread.
+	void FinishRecording(RecorderState& r)
+	{
+		r.active = false;
+		Recording rec = std::move(r.rec);
+		r.rec = Recording {};
+		std::thread(WriteRecording, std::move(rec)).detach();
+	}
+
+	// Once per client frame.
+	void RecordFrame()
+	{
+		RecorderState& r = Recorder();
+		const Clock::time_point now = Clock::now();
+		std::lock_guard<std::mutex> lock(r.mutex);
+		if (!r.active)
+			return;
+		Recording& rec = r.rec;
+		if (rec.events.size() < REC_MAX_EVENTS)
+		{
+			RecEvent event;
+			event.us = RecUs(rec.started, now);
+			event.bytes = 0;
+			event.kind = REC_FRAME;
+			event.peer = 0;
+			rec.events.push_back(event);
+		}
+		if (std::chrono::duration<double>(now - rec.started).count() >= rec.seconds)
+			FinishRecording(r);
+	}
+
+	std::string ConVarText(const char* name)
+	{
+		ConVar* var = g_pCVar->FindVar(name);
+		return var ? var->GetString() : "?";
+	}
+
+	void ConCommand_rv_netrec(const CCommand& args)
+	{
+		RecorderState& r = Recorder();
+		if (args.ArgC() >= 2 && !_stricmp(args.Arg(1), "stop"))
+		{
+			std::lock_guard<std::mutex> lock(r.mutex);
+			if (r.active)
+				FinishRecording(r);
+			else
+				spdlog::info("[R2Revive] network recording: none is running");
+			return;
+		}
+		if (!g_clientHooked)
+		{
+			spdlog::warn("[R2Revive] network recording: the game's packets cannot be timed in this build");
+			return;
+		}
+
+		double seconds = REC_DEFAULT_SECONDS;
+		if (args.ArgC() >= 2)
+		{
+			seconds = atof(args.Arg(1));
+			if (seconds < REC_MIN_SECONDS || seconds > REC_MAX_SECONDS)
+			{
+				spdlog::info("[R2Revive] network recording: usage: rv_netrec [seconds, 5 to 300] | rv_netrec stop");
+				return;
+			}
+		}
+
+		const std::time_t wall = std::time(nullptr);
+		std::tm utc;
+		gmtime_s(&utc, &wall);
+		char stamp[32];
+		std::strftime(stamp, sizeof(stamp), "%Y%m%dT%H%M%SZ", &utc);
+
+		std::lock_guard<std::mutex> lock(r.mutex);
+		if (r.active)
+		{
+			spdlog::info("[R2Revive] network recording: one is already running (rv_netrec stop ends it)");
+			return;
+		}
+		Recording& rec = r.rec;
+		rec = Recording {};
+		rec.seconds = seconds;
+		rec.stamp = stamp;
+		rec.dir = fs::path(GetNorthstarPrefix()) / "logs";
+		rec.events.reserve(100000);
+		rec.header = fmt::format(
+			"# R2Revive network recording v1\n# start {} profile {} client {} map {} seconds {:.0f}\n"
+			"# fps_max {} cl_updaterate_mp {} cl_cmdrate {} rate {} net_compresspackets {}\n",
+			stamp,
+			fs::path(GetNorthstarPrefix()).filename().string(),
+			R2R_CLIENT_VERSION,
+			g_pHostState && g_pHostState->m_levelName[0] ? g_pHostState->m_levelName : "?",
+			seconds,
+			ConVarText("fps_max"),
+			ConVarText("cl_updaterate_mp"),
+			ConVarText("cl_cmdrate"),
+			ConVarText("rate"),
+			ConVarText("net_compresspackets"));
+		rec.started = Clock::now();
+		r.active = true;
+		spdlog::info("[R2Revive] network recording started: {:.0f} seconds, a summary is printed here when it is done", seconds);
+	}
+
 	int WSAAPI h_sendto(SOCKET s, const char* buf, int len, int flags, const sockaddr* to, int tolen)
 	{
 		const int result = o_sendto(s, buf, len, flags, to, tolen);
+		if (result >= 0 && Recorder().active.load(std::memory_order_relaxed))
+			RecordPacket(REC_SENT, to, tolen, result);
 		ClientState& c = Client();
 		if (result >= 0 && c.active.load(std::memory_order_relaxed))
 		{
@@ -185,6 +560,8 @@ namespace
 	int WSAAPI h_recvfrom(SOCKET s, char* buf, int len, int flags, sockaddr* from, int* fromlen)
 	{
 		const int result = o_recvfrom(s, buf, len, flags, from, fromlen);
+		if (result > 0 && Recorder().active.load(std::memory_order_relaxed))
+			RecordPacket(REC_RECEIVED, from, fromlen ? *fromlen : 0, result);
 		ClientState& c = Client();
 		if (result > 0 && c.active.load(std::memory_order_relaxed))
 		{
@@ -362,6 +739,8 @@ void R2R_ConnTestFrame()
 		std::lock_guard<std::mutex> lock(c.mutex);
 		c.frames.Add(now);
 	}
+	if (Recorder().active.load(std::memory_order_relaxed))
+		RecordFrame();
 }
 
 void R2R_ConnTestUserCmd(const char* uid, uint32_t commandNumber)
@@ -658,4 +1037,14 @@ ON_DLL_LOAD_CLIENT("engine.dll", R2ReviveConnTestClient, (CModule module))
 	sendSlot.Patch(reinterpret_cast<const uint8_t*>(&sendHook), sizeof(sendHook));
 	recvSlot.Patch(reinterpret_cast<const uint8_t*>(&recvHook), sizeof(recvHook));
 	g_clientHooked = true;
+}
+
+ON_DLL_LOAD_CLIENT_RELIESON("engine.dll", R2ReviveNetRec, ConCommand, (CModule module))
+{
+	NOTE_UNUSED(module);
+	RegisterConCommand(
+		"rv_netrec",
+		ConCommand_rv_netrec,
+		"R2Revive: record the game's own packets and frames to a file in logs: rv_netrec [seconds] | rv_netrec stop",
+		FCVAR_CLIENTDLL);
 }
