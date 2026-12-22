@@ -2,6 +2,14 @@
 	"notes": [
 		{
 			"kind": "server",
+			"version": "0.1.6",
+			"date": "2026-12-22",
+			"lines": [
+				"Prepares servers for a test of faster updates. Matches still send 20 updates a second, which fixed the choppy movement of other players. Nothing changes in play."
+			]
+		},
+		{
+			"kind": "server",
 			"version": "0.1.5",
 			"date": "2026-12-22",
 			"lines": [
