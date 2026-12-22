@@ -348,7 +348,8 @@ namespace
 		std::string out = rec.header;
 		out += fmt::format("# addresses the game sent to: {}; packets sent/received each:", rec.peerCount);
 		for (int i = 0; i < rec.peerCount; i++)
-			out += fmt::format(" {}/{}{}", rec.peers[i].sent, rec.peers[i].received, i == server ? " (game server, the only one below)" : "");
+			out +=
+				fmt::format(" {}/{}{}", rec.peers[i].sent, rec.peers[i].received, i == server ? " (game server, the only one below)" : "");
 		out += "\n# gaps are the longest pause inside that second, stalls the pauses over 50 ms\n";
 		out += "# second sent sent_gap_ms sent_stalls sent_bytes received received_gap_ms received_stalls received_bytes frames "
 			   "frame_gap_ms\n";
