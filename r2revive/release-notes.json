@@ -1,6 +1,14 @@
 {
 	"notes": [
 		{
+			"kind": "server",
+			"version": "0.1.5",
+			"date": "2026-12-22",
+			"lines": [
+				"Servers now send 20 updates a second, like the original game's servers (it was 30). This is a test for the choppy movement of other players: tell us if they look smoother."
+			]
+		},
+		{
 			"kind": "client",
 			"version": "0.3.14",
 			"date": "2026-12-20",
