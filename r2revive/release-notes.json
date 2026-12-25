@@ -1,6 +1,15 @@
 {
 	"notes": [
 		{
+			"kind": "client",
+			"version": "0.3.15",
+			"date": "2026-12-24",
+			"lines": [
+				"On EA servers the game now counts your own shots and hits for each weapon: hits on pilots, AI and titans, headshots, critical hits on titans, and misses. Only your shots, never anyone else's.",
+				"The next launcher update shows them on the Stats page, with your accuracy against pilots at short, medium and long range."
+			]
+		},
+		{
 			"kind": "server",
 			"version": "0.1.6",
 			"date": "2026-12-22",

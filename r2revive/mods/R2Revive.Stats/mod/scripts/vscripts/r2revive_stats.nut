@@ -48,6 +48,16 @@ void function R2R_Stats_Init()
 		// is over, finished or left. Readers end the last game here (the launcher's Stats page).
 		try
 		{
+			// A game left part way has its accuracy summary still staged: it belongs to that game, before this line
+			R2R_AccuracyFlush()
+		}
+		catch ( flushEx ) // a second "ex" in this block won't compile
+		{
+			printt( "[R2Revive.Stats] accuracy flush failed:", flushEx )
+		}
+
+		try
+		{
 			Append( { event = "lobby" } )
 		}
 		catch ( ex )
@@ -71,6 +81,7 @@ void function R2R_Stats_Init()
 	R2R_AddCallback_OnTitanKilled( OnTitanKilled )
 	R2R_AddCallback_OnPlayerDidDamage( OnPlayerDidDamage )
 	R2R_AddCallback_OnLocalPlayerTookDamage( OnLocalPlayerTookDamage )
+	R2R_Accuracy_Start() // r2revive_accuracy.nut; catches its own errors
 	thread PollThink()
 }
 
@@ -440,7 +451,15 @@ void function PollGameState()
 	if ( ( state == eGameState.WinnerDetermined && !IsRoundBased() ) || state == eGameState.Epilogue || state == eGameState.Postmatch )
 	{
 		file.gameEnded = true
-		LogGameEnd()
+		try
+		{
+			LogGameEnd()
+		}
+		catch ( ex )
+		{
+			printt( "[R2Revive.Stats] game_end failed:", ex )
+		}
+		R2R_Accuracy_End() // the accuracy line, after game_end; catches its own errors
 	}
 }
 

@@ -57,6 +57,7 @@ global function ServerCallback_OnTitanKilled
 global function R2R_AddCallback_OnEntityKilled
 global function R2R_AddCallback_OnTitanKilled
 global function R2R_AddCallback_OnPlayerDidDamage
+global function R2R_AddCallback_OnPlayerDidDamageParams
 global function R2R_GetPlayerUID
 
 global function ShouldShowSpawnAsTitanHint
@@ -81,6 +82,7 @@ struct {
 	array< void functionref( entity, entity, int, int ) > r2rEntityKilledCallbacks
 	array< void functionref( entity, entity, int, int ) > r2rTitanKilledCallbacks
 	array< void functionref( entity ) > r2rDidDamageCallbacks
+	array< void functionref( PlayerDidDamageParams ) > r2rDidDamageParamsCallbacks
 } file
 
 struct BloodDecalParams
@@ -764,6 +766,8 @@ void function ClientCodeCallback_PlayerDidDamage( PlayerDidDamageParams params )
 	// R2Revive
 	foreach ( callbackFunc in file.r2rDidDamageCallbacks )
 		callbackFunc( victim )
+	foreach ( callbackFunc in file.r2rDidDamageParamsCallbacks )
+		callbackFunc( params )
 
 	bool playHitSound = true
 	bool showCrosshairHitIndicator = true
@@ -1479,6 +1483,12 @@ void function R2R_AddCallback_OnTitanKilled( void functionref( entity, entity, i
 void function R2R_AddCallback_OnPlayerDidDamage( void functionref( entity ) callbackFunc )
 {
 	file.r2rDidDamageCallbacks.append( callbackFunc )
+}
+
+// R2Revive: the whole damage event (weapon, headshot and crit flags), for the accuracy counts
+void function R2R_AddCallback_OnPlayerDidDamageParams( void functionref( PlayerDidDamageParams ) callbackFunc )
+{
+	file.r2rDidDamageParamsCallbacks.append( callbackFunc )
 }
 
 // R2Revive: a player's account id, or "" if this client can't read it. Deliberately an untyped call: GetUID is only known
