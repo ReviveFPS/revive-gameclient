@@ -142,6 +142,7 @@ void function ShotThink()
 		try
 		{
 			PollShots()
+			R2R_Probe_Think( GetLocalClientPlayer() ) // debug probe, temporary
 			if ( file.dirty && file.counting && Time() >= file.nextStageTime )
 				Stage( false )
 		}
@@ -377,6 +378,7 @@ void function NoteAccuracyHit( PlayerDidDamageParams params )
 
 	table line = { t = RawTime(), w = name, k = KindName( kind ), d = int( params.damageAmount ), p = counted ? 1 : 0 }
 	line[ "r" ] <- floor( params.distanceFromAttackOrigin * R2R_ACC_METERS_PER_UNIT + 0.5 ) // the hit's distance, meters
+	R2R_Probe_Tag( line, params.damagePosition ) // debug probe, temporary
 	if ( mark )
 		line[ "m" ] <- 1 // headshot on a pilot or AI, crit on a titan
 	if ( inGroup )
@@ -533,6 +535,7 @@ void function NoteSkippedHit( string reason, PlayerDidDamageParams params, entit
 	entity active = player.GetActiveWeapon()
 	if ( IsValid( active ) )
 		line[ "active" ] <- active.GetWeaponClassName()
+	R2R_Probe_Tag( line, params.damagePosition ) // debug probe, temporary
 	if ( file.lastShotName != "" )
 	{
 		line[ "last" ] <- file.lastShotName

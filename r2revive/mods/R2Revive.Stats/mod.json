@@ -6,6 +6,10 @@
 	"RequiredOnClient": false,
 	"Scripts": [
 		{
+			"Path": "r2revive_accuracy_probe.nut",
+			"RunOn": "CLIENT && MP"
+		},
+		{
 			"Path": "r2revive_accuracy.nut",
 			"RunOn": "CLIENT && MP"
 		},
