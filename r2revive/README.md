@@ -7,7 +7,7 @@ Everything R2Revive-specific outside `primedev/` lives in this folder, to keep m
 | Script | What it does |
 |---|---|
 | `build.cmd` | Builds `Northstar.dll` and `NorthstarLauncher.exe` into `build\game` (VS 2022, CMake, Ninja) |
-| `install.cmd` | Copies the build into the game as the `R2Revive` profile plus `R2ReviveLauncher.exe` |
+| `install.cmd` | Copies the build into the game as the `R2Revive` profile (Revive mode's mods) plus `R2ReviveLauncher.exe` |
 | `launch-diag.cmd` | Starts R2Revive on official servers with matchmaking/network logging turned on |
 
 Typical loop: `build.cmd && install.cmd`, then `launch-diag.cmd`.
@@ -137,6 +137,7 @@ files win). It replaces these Northstar 1.31.14 files with copies whose changes 
 | `ui/menu_ns_modmenu.nut` | no mod list and no "Mods" footer button on the title screen (`ReloadMods` kept for the server browser) |
 | `resource/ui/menus/video.menu` (stock file) | the FOV slider goes to 120 (`cl_fovScale` 1.6875) instead of 110 |
 | `ui/menu_matchmaking_utility.nut` (stock file) | `LeaveParty()`, the "Yes, leave party" button, calls `R2R_PartyLeave()` instead of the `party_leave` command |
+| `client/cl_player.gnut` | the hook for the accuracy script (below): each hit marker the server sends you |
 | `ui/menu_dialog.nut` (stock file) | the Back dialog keeps the party where the stock one ended it: in a party, Back in the lobby goes to the main menu as it does alone (the stock dialog offered only "Leave party"), and Leave in a match offers "Leave match" beside "Leave match and party" |
 
 `ReviveInviteFriendsMenu` is the game's own friends picker that Respawn built for Networks and never shipped, fed
@@ -149,9 +150,13 @@ with tabs for the last 1, 10, 100 and 1000 games, a graph of pilot kills and dea
 kills, wins, losses and W/L %. Beside the K/D, smaller, is how far it is above (green) or below (red) your all-time K/D.
 The mouse over the graph picks the nearest point, rings it on both series and opens a pop-up with that point's own
 numbers (`panels/revive_stats_hover.res`): one game's map, result, mode and kills, a minute of the last game, or the
-average of a group of games. The stats service is not built yet, so every value reads `--` until the launcher sends
-`stats` (the shape is `GameStats` in the Revive launcher's `gamelink.ts`). To see it filled, start a
-development launcher with `REVIVE_FAKE_STATS=1`; its last tab stays empty on purpose.
+average of a group of games. The numbers are your matches on Revive, sent by the launcher (`stats`; the shape is
+`GameStats` in the Revive launcher's `gamelink.ts`); every value reads `--` until it has them, or with no match played.
+To see it filled without playing, start a development launcher with `REVIVE_FAKE_STATS=1`; its last tab stays empty on
+purpose.
+
+Files both modes have are kept as two identical copies, one in each mode's mods, so neither mode's mods depend on the
+other's. A CI job fails when they differ.
 
 The FOV setting goes to 120 in both modes: `mods\R2Revive.EA\` (EA mode's mod, stock menus otherwise) carries the same
 `video.menu`, and `primedev/r2revive/fovrange.cpp` raises the limit on a typed number from 110 to 120 in client.dll.
@@ -171,6 +176,20 @@ flag to `fps_max`, so the choice is saved in `profile.cfg`. Playing the game wit
 The game window and its taskbar button show Titanfall 2's own icon in both modes, so they are not mistaken for the
 Revive launcher. `primedev/r2revive/windowicon.cpp` reads it from the player's `Titanfall2.exe` when the engine makes its
 window (we ship no copy of EA's artwork); `R2ReviveLauncher.exe` itself keeps the Revive icon.
+
+## Accuracy (client, both modes)
+
+The client counts your own shots and hits per weapon while a match is in play: `r2revive_accuracy.nut`, the same file in
+`R2Revive.Stats` (EA mode) and `R2Revive.Client` (Revive mode). Its header says what counts as a shot and a hit. It needs
+the hit marker event, which the scripts do not offer, so both mods carry `client/cl_player.gnut` with one hook more.
+
+- **EA mode**: the counts become the `accuracy` line of the stats log (below) at the end of the match. Until then they are
+  in `stats\accuracy_pending.json`, and every shot and hit of the current match is a line in `stats\shots_current.jsonl`.
+- **Revive mode**: the servers record everything else about a match, so only this comes from the client, and nothing of it is
+  written to disk. `primedev/r2revive/accuracyupload.cpp` keeps the counts in memory and sends them to Revive's gateway
+  (`/revive/accuracy`) with your Revive login: when the match is decided, when you leave it, and every two minutes until
+  then. An upload that fails is tried again for about 20 minutes. Nothing is counted for a match hosted on this PC.
+  `client/revive_accuracy.gnut` starts and ends it.
 
 ## The Revive party in the stock lobby (client, Revive mode)
 
@@ -317,17 +336,26 @@ Titanfall2\
     R2ReviveLauncher.exe     renamed NorthstarLauncher.exe
     R2Revive\
         Northstar.dll        (+ .pdb for crash symbols)
-        mods\R2Revive.Stats\ the stats logging client mod (copied from mods\ here)
-        logs\                created by Northstar on first launch
-        stats\               the stats log, created on the first logged event
+        mods\                 Revive mode's mods from mods\ here (not R2Revive.EA and R2Revive.Stats)
+        logs\                 created by Northstar on first launch
 ```
+
+EA mode has a profile of its own, `Titanfall2\R2ReviveEA\`, which only the Revive launcher installs. Its `stats\` folder
+holds the stats log.
 
 `bin\x64_retail\wsock32.dll` from the build is not installed on purpose: it would make plain `Titanfall2.exe` load Northstar.
 To uninstall, delete `Titanfall2\R2Revive\` and `Titanfall2\R2ReviveLauncher.exe`.
 
 ## Stats log
 
-Game events are appended, one JSON object per line, to `Titanfall2\R2Revive\stats\r2revive_stats.jsonl`.
+In EA mode, game events are appended, one JSON object per line, to `Titanfall2\R2ReviveEA\stats\r2revive_stats.jsonl`.
+Revive mode writes no log: the servers record its matches.
+
+With the game closed, the Revive launcher moves the finished games out of this file into one packed file a month,
+`r2revive_stats-<year>-<month>.jsonl.gz` beside it, and it uploads each finished game to the player's Revive account. In a
+month's file every game is a gzip stream of its own, one after the other, with the SHA-256 of the game's lines in its header;
+any gzip tool reads the whole file. The lines are the ones the game wrote, without the `lobby` lines between games.
+
 The `R2Revive.Stats` client mod (`mods\`) builds each event and calls the native `R2R_StatsAppend( EncodeJSON( {...} ) )`
 (`primedev/r2revive/statslog.cpp`), which prefixes every line with `ts` (UTC, ms) and `session` (one id per launch of
 the client). Lines after a `game_start` belong to that game until the next `game_start` of the same session.
@@ -339,13 +367,15 @@ the client). Lines after a `game_start` belong to that game until the next `game
 | `score` | `score_us`, `score_them`, `titans_us`, `titans_them`; the first when the match has synced, then at most every 5 s when any of them changed |
 | `game_end` | `result` (`win`/`loss`/`draw`), `score_us`, `score_them` (not in FFA), `scoreboard` (per player: name, id, team, score, assault, defense, kills, pilot_kills, titan_kills, npc_kills, assists, deaths) |
 | `kill` | `attacker`, `attacker_id`, `attacker_type`, `attacker_team`, `attacker_x`, `attacker_y`, `attacker_z`, `attacker_pitch`, `attacker_yaw`, `attacker_embarking`, the same ten for `victim`, `weapon`, `headshot`, `local`, `first_hit`, `goose` |
-| `titan_kill` | same fields as `kill`, without `first_hit` and `goose`; a titan was doomed |
+| `titan_kill` | same fields as `kill`, without `first_hit` and `goose`; a titan was destroyed |
 | `eject` | `player`, `id`, `team`, `x`, `y`, `z`, `local` (`self` or empty); any player was launched out of their titan |
 | `titan_call` | `x`, `y`, `z`; your titan is inbound |
 | `titanfall` | `player`, `id`, `team`, `x`, `y`, `z`, `local` (`self` or empty); any player went from no titan to having one during play |
 | `embark` / `disembark` | `x`, `y`, `z`; you got in or out of your titan. `disembark` includes ejecting and the titan dying. |
 | `assist` | `name`, `id`, `team`, `total`, `local` (`self` or empty); that player's assist count went up |
 | `player_join` / `player_leave` | `name`, `id`, `team` |
+| `accuracy` | `schema`, `complete` (`false` when you left the match early), `weapons`: per weapon `shots`, `shots_hit`, `pilot`, `titan`, `auto_titan`, `ai`, `other` (each `hits`, and `head` or `crit`; kinds never hit are left out) and `ranges` (`short`, `medium`, `long`, `none`: `shots`, `shots_hit`, `head`) |
+| `lobby` | none; you are back in the lobby, so the game before it is over |
 
 - `*_type`: `pilot` / `titan` for players on foot / in a titan, `auto_titan`, `grunt`, `spectre`, `stalker`, `reaper`,
   `drone`, `tick`, `turret`, `marvin`, `prowler`, `dropship`, `world`.
@@ -363,6 +393,7 @@ Kills, titan dooms and your hits on others come from hooks added to the stock `c
 the stock `client/cl_damage_indicator.gnut`. The mod ships both as file overrides (stock copies: NorthstarMods commits `22a9dc50` and `c1649d1e`),
 with the hook lines marked `// R2Revive`. Game state, scores, titans, assists and the roster are polled twice a second.
 
-`py -3 -I stats_summary.py` prints a line per game and lifetime totals: frags vs players and AI, titan kills, deaths,
-K/D, kills as pilot / titan / by auto-titan, headshots, titanfalls, top weapons, plus the scoreboard's own
-kills/deaths/assists to cross-check. `--last N` limits it to the last N games.
+`py -3 -I stats_summary.py` prints a line per game and lifetime totals, over the monthly files and the current log: frags vs
+players and AI, titan kills, deaths, K/D, kills as pilot / titan / by auto-titan, headshots, titanfalls, top weapons, plus
+the scoreboard's own kills/deaths/assists to cross-check. `--last N` limits it to the last N games; a path as the argument
+reads that log (with its months) or that one monthly file.

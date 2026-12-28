@@ -1,0 +1,56 @@
+global function ReviveAccuracy_ClientInit
+
+// R2Revive: your own accuracy in matches on Revive's servers. The servers record everything else about a match; only your
+// own game can say how well you shoot, so it counts your shots and hits as it does on EA's servers (r2revive_accuracy.nut,
+// the same file in both modes). The counts stay in memory and go to Revive when the match is decided, when you leave, and
+// every two minutes until then (primedev/r2revive/accuracyupload.cpp).
+// Every entry point catches its own errors: a client script error would otherwise drop you from the match.
+
+const float RVACC_POLL_INTERVAL = 0.5
+
+void function ReviveAccuracy_ClientInit()
+{
+	if ( IsLobby() )
+	{
+		// There is no event for leaving a match, and its scripts are gone by then: what they counted goes out now.
+		try
+		{
+			R2R_AccuracyFlush()
+		}
+		catch ( ex )
+		{
+			printt( "[R2Revive] accuracy flush failed:", ex )
+		}
+		return
+	}
+
+	R2R_Accuracy_Start()
+	thread ReviveAccuracy_WaitForEnd()
+}
+
+void function ReviveAccuracy_WaitForEnd()
+{
+	while ( !ReviveAccuracy_IsDecided() )
+	{
+		wait RVACC_POLL_INTERVAL
+	}
+
+	R2R_Accuracy_End()
+}
+
+// As R2Revive.Stats ends an EA game: a round-based mode has a winner after every round, so it ends with the match.
+bool function ReviveAccuracy_IsDecided()
+{
+	try
+	{
+		int state = GetGameState()
+		if ( state == eGameState.WinnerDetermined )
+			return !IsRoundBased()
+		return state == eGameState.Epilogue || state == eGameState.Postmatch
+	}
+	catch ( ex )
+	{
+		printt( "[R2Revive] accuracy: game state failed:", ex )
+	}
+	return false
+}

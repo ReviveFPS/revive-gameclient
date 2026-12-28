@@ -1,16 +1,13 @@
 #include "r2revive/conntest.h"
+#include "r2revive/gatewaypost.h"
 
-#include "client/r2client.h"
 #include "config/profile.h"
 #include "dedicated/dedicated.h"
 #include "engine/hoststate.h"
-#include "masterserver/masterserver.h"
 #include "squirrel/squirrel.h"
 #include "tier1/cmd.h"
 #include "tier1/convar.h"
 #include "r2r_client_version.h" // generated from r2revive/client-version.txt (primedev/Northstar.cmake)
-
-#include <rapidjson/document.h>
 
 #include <algorithm>
 #include <array>
@@ -43,10 +40,6 @@
 //   rv_netrec stop        ends a running recording now and writes it
 // The file has a header (map, frame and network settings), one row per second, then every packet to and from the game
 // server (time, size) and every frame.
-
-// masterserver/masterserver.cpp
-void SetCommonHttpClientOptions(CURL* curl);
-size_t CurlWriteToStringBufferCallback(char* contents, size_t size, size_t nmemb, void* userp);
 
 namespace
 {
@@ -659,67 +652,21 @@ namespace
 	};
 	std::atomic<int> g_uploadState = UPLOAD_IDLE;
 
-	bool TokenSafe(const char* token)
-	{
-		if (!token || !*token)
-			return false;
-		for (const char* ch = token; *ch; ch++)
-			if (!isalnum(static_cast<unsigned char>(*ch)) && *ch != '-' && *ch != '_')
-				return false;
-		return true;
-	}
-
 	void Upload(std::string body)
 	{
-		CURL* curl = curl_easy_init();
-		if (!curl)
-		{
-			g_uploadState = UPLOAD_FAILED;
-			return;
-		}
-		SetCommonHttpClientOptions(curl);
-
-		std::string reply;
-		curl_slist* headers = curl_slist_append(nullptr, "Content-Type: application/json");
-		const std::string url = fmt::format("{}/revive/connection_test", Cvar_ns_masterserver_hostname->GetString());
-		curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
-		curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
-		curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body.c_str());
-		curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, static_cast<long>(body.size()));
-		curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, CurlWriteToStringBufferCallback);
-		curl_easy_setopt(curl, CURLOPT_WRITEDATA, &reply);
-
-		const CURLcode result = curl_easy_perform(curl);
-		long status = 0;
-		curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
-		curl_slist_free_all(headers);
-		curl_easy_cleanup(curl);
-
-		if (result != CURLE_OK)
-		{
-			spdlog::warn("[R2Revive] connection test upload failed: {}", curl_easy_strerror(result));
-			g_uploadState = UPLOAD_FAILED;
-			return;
-		}
-
-		std::string reason;
-		rapidjson::Document doc;
-		doc.Parse(reply.c_str());
-		if (!doc.HasParseError() && doc.IsObject() && doc.HasMember("reason") && doc["reason"].IsString())
-			reason = doc["reason"].GetString();
-
-		if (status == 200)
+		const R2RGatewayAnswer answer = R2R_GatewayPost("/revive/connection_test", body);
+		if (answer.status == 200)
 		{
 			spdlog::info("[R2Revive] connection test uploaded");
 			g_uploadState = UPLOAD_DONE;
 		}
-		else if (reason == "off")
+		else if (answer.reason == "off")
 			g_uploadState = UPLOAD_OFF;
-		else if (reason == "too_many")
+		else if (answer.reason == "too_many")
 			g_uploadState = UPLOAD_TOO_MANY;
 		else
 		{
-			spdlog::warn("[R2Revive] connection test upload refused: HTTP {} {}", status, reason);
+			spdlog::warn("[R2Revive] connection test upload failed: HTTP {} {}", answer.status, answer.reason);
 			g_uploadState = UPLOAD_FAILED;
 		}
 	}
@@ -883,16 +830,13 @@ ADD_SQFUNC(
 		return SQRESULT_NULL;
 	}
 
-	const std::string uid = g_pLocalPlayerUserID ? std::string(g_pLocalPlayerUserID, strnlen(g_pLocalPlayerUserID, 32)) : "";
-	const char* token = g_pMasterServerManager ? g_pMasterServerManager->m_sOwnClientAuthToken : nullptr;
-	if (!ValidUid(uid) || !TokenSafe(token))
+	std::string body = R2R_GatewayBody("\"result\":" + result);
+	if (body.empty())
 	{
 		g_uploadState = UPLOAD_NOT_SIGNED_IN;
 		return SQRESULT_NULL;
 	}
 
-	// The token is a secret like the EA one: it goes in the body, never in the URL or a log.
-	std::string body = fmt::format("{{\"uid\":\"{}\",\"playerToken\":\"{}\",\"result\":{}}}", uid, token, result);
 	g_uploadState = UPLOAD_SENDING;
 	std::thread(Upload, std::move(body)).detach();
 	return SQRESULT_NULL;

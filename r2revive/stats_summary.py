@@ -4,12 +4,17 @@ usage: py -3 -I stats_summary.py [path\to\r2revive_stats.jsonl] [--last N]
 
 The log is JSON Lines written by the R2Revive.Stats client mod (see README.md for the event list).
 Each game_start opens a game; later lines from the same session (one launch of the client) belong to it.
+The Revive launcher moves finished games into one packed file a month beside the log: those are read first. The path of
+one of them reads only that month.
 """
 import collections
+import glob
+import gzip
 import json
+import os
 import sys
 
-DEFAULT_LOG = r"C:\Program Files\EA Games\Titanfall2\R2Revive\stats\r2revive_stats.jsonl"
+DEFAULT_LOG = r"C:\Program Files\EA Games\Titanfall2\R2ReviveEA\stats\r2revive_stats.jsonl"
 PLAYER_TYPES = ("pilot", "titan")  # victim_type of a player killed on foot / inside their titan
 NOT_AI = PLAYER_TYPES + ("auto_titan", "world")  # auto-titans are counted by titan_kill (doomed) events instead
 MINE = ("attacker", "pet")  # kills by me, or by my auto-titan
@@ -71,36 +76,50 @@ class Game:
         return self.player_kills / max(self.deaths, 1)
 
 
+def log_files(path):
+    """The log's monthly files, oldest first, then the log itself; or the one monthly file asked for."""
+    if path.endswith(".gz"):
+        return [path]
+    months = sorted(glob.glob(glob.escape(os.path.splitext(path)[0]) + "-[0-9][0-9][0-9][0-9]-[0-9][0-9].jsonl.gz"))
+    return months + [path] if os.path.exists(path) or not months else months
+
+
 def load_games(path):
     games, current = [], {}
-    with open(path, encoding="utf-8") as f:
-        for n, line in enumerate(f, 1):
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                e = json.loads(line)
-            except json.JSONDecodeError:
-                print(f"skipping malformed line {n}", file=sys.stderr)
-                continue
-            session, kind = e.get("session"), e.get("event")
-            if kind == "game_start":
-                current[session] = Game(e)
-                games.append(current[session])
-                continue
-            g = current.get(session)
-            if g is None:
-                continue
-            if kind == "game_end":
-                g.end = e
-            elif kind == "kill":
-                g.add_kill(e)
-            elif kind == "titan_kill":
-                g.add_titan_kill(e)
-            elif kind == "titanfall" and e.get("local", "self") == "self":  # older logs only had the local player's
-                g.learn_local(e.get("player"))
-                g.titanfalls += 1
+    for file in log_files(path):
+        opened = gzip.open(file, "rt", encoding="utf-8") if file.endswith(".gz") else open(file, encoding="utf-8")
+        with opened as f:
+            read_log(f, os.path.basename(file), games, current)
     return games
+
+
+def read_log(f, name, games, current):
+    for n, line in enumerate(f, 1):
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            e = json.loads(line)
+        except json.JSONDecodeError:
+            print(f"skipping malformed line {n} of {name}", file=sys.stderr)
+            continue
+        session, kind = e.get("session"), e.get("event")
+        if kind == "game_start":
+            current[session] = Game(e)
+            games.append(current[session])
+            continue
+        g = current.get(session)
+        if g is None:
+            continue
+        if kind == "game_end":
+            g.end = e
+        elif kind == "kill":
+            g.add_kill(e)
+        elif kind == "titan_kill":
+            g.add_titan_kill(e)
+        elif kind == "titanfall" and e.get("local", "self") == "self":  # older logs only had the local player's
+            g.learn_local(e.get("player"))
+            g.titanfalls += 1
 
 
 def describe(g):

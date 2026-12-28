@@ -25,8 +25,8 @@ if not exist "%PROFILE%\mods" mkdir "%PROFILE%\mods" || exit /b 2
 copy /y "%BUILD%\Northstar.dll" "%PROFILE%\" >nul || exit /b 3
 copy /y "%BUILD%\Northstar.pdb" "%PROFILE%\" >nul || exit /b 3
 copy /y "%BUILD%\NorthstarLauncher.exe" "%TF2_DIR%\R2ReviveLauncher.exe" >nul || exit /b 3
-rem R2Revive.EA belongs to the launcher's EA profile only (it replaces the same main menu file as R2Revive.Client)
-robocopy "%~dp0mods" "%PROFILE%\mods" /E /XD R2Revive.EA /NFL /NDL /NJH /NJS /NP >nul
+rem R2Revive.EA and R2Revive.Stats belong to the launcher's EA profile only: both replace files that R2Revive.Client has too
+robocopy "%~dp0mods" "%PROFILE%\mods" /E /XD R2Revive.EA R2Revive.Stats /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 exit /b 3
 
 echo [R2Revive] installed: "%PROFILE%" and "%TF2_DIR%\R2ReviveLauncher.exe"

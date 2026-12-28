@@ -1,5 +1,6 @@
 #include "squirrel/squirrel.h"
 #include "config/profile.h"
+#include "r2revive/accuracyupload.h"
 
 #include <chrono>
 #include <fstream>
@@ -92,7 +93,9 @@ ADD_SQFUNC(
 	return SQRESULT_NULL;
 }
 
-// Accuracy (R2Revive.Stats r2revive_accuracy.nut). Every shot and hit of the local player is a line in
+// Accuracy (r2revive_accuracy.nut, in both modes). In Revive mode nothing of it is written: the counts stay in memory and
+// go to Revive (accuracyupload.cpp). The rest of this file is EA mode's.
+// Every shot and hit of the local player is a line in
 // <profile>/stats/shots_current.jsonl, which holds the current game only: R2R_ShotsBegin empties it when a game starts.
 // It is kept open and flushed about once a second, as a game writes thousands of lines.
 // The script keeps the game's counts and stages them here as a summary line (stats/accuracy_pending.json). The summary
@@ -109,9 +112,21 @@ static std::filesystem::path PendingAccuracyPath()
 	return StatsDir() / "accuracy_pending.json";
 }
 
-// void function R2R_ShotsBegin()
-ADD_SQFUNC("void", R2R_ShotsBegin, "", "Starts the shots file over for a new game", ScriptContext::CLIENT)
+// bool function R2R_ShotsBegin()
+ADD_SQFUNC(
+	"bool",
+	R2R_ShotsBegin,
+	"",
+	"Starts a new game's accuracy. True: with a shots file started over, for R2R_ShotsAppend (EA mode)",
+	ScriptContext::CLIENT)
 {
+	g_pSquirrel[context]->pushbool(sqvm, !R2R_AccuracyUploads());
+	if (R2R_AccuracyUploads())
+	{
+		R2R_AccuracyUploadBegin();
+		return SQRESULT_NOTNULL;
+	}
+
 	std::lock_guard<std::mutex> lock(s_ShotsMutex);
 	if (s_ShotsFile.is_open())
 		s_ShotsFile.close();
@@ -121,7 +136,7 @@ ADD_SQFUNC("void", R2R_ShotsBegin, "", "Starts the shots file over for a new gam
 	if (!s_ShotsFile)
 		spdlog::error("R2R_ShotsBegin: could not open {}", path.string());
 	s_ShotsLastFlush = std::chrono::steady_clock::now();
-	return SQRESULT_NULL;
+	return SQRESULT_NOTNULL;
 }
 
 // void function R2R_ShotsAppend( string json )
@@ -148,13 +163,18 @@ ADD_SQFUNC(
 	"void",
 	R2R_AccuracyStage,
 	"string json",
-	"Keeps the game's accuracy summary until R2R_AccuracyFlush writes it to the stats log",
+	"Keeps the game's accuracy summary until R2R_AccuracyFlush writes it to the stats log, or sends it in Revive mode",
 	ScriptContext::CLIENT)
 {
 	const std::string json = g_pSquirrel[context]->getstring(sqvm, 1);
 	if (!IsJsonObject(json))
 	{
 		spdlog::warn("R2R_AccuracyStage: expected a JSON object");
+		return SQRESULT_NULL;
+	}
+	if (R2R_AccuracyUploads())
+	{
+		R2R_AccuracyUploadKeep(json);
 		return SQRESULT_NULL;
 	}
 
@@ -167,8 +187,19 @@ ADD_SQFUNC(
 }
 
 // void function R2R_AccuracyFlush()
-ADD_SQFUNC("void", R2R_AccuracyFlush, "", "Writes the staged accuracy summary, if there is one, to the stats log", ScriptContext::CLIENT)
+ADD_SQFUNC(
+	"void",
+	R2R_AccuracyFlush,
+	"",
+	"Writes the staged accuracy summary, if there is one, to the stats log, or sends it in Revive mode",
+	ScriptContext::CLIENT)
 {
+	if (R2R_AccuracyUploads())
+	{
+		R2R_AccuracyUploadEnd();
+		return SQRESULT_NULL;
+	}
+
 	{
 		std::lock_guard<std::mutex> lock(s_ShotsMutex);
 		if (s_ShotsFile.is_open())

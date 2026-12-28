@@ -87,6 +87,25 @@ jobs:
         clangFormatVersion: 16
         style: file
 
+  # R2Revive: the files both modes have are kept as two copies, one in each mode's mods. The accuracy script's differ only by
+  # the lines of its temporary debug probe (EA mode).
+  same-files:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - working-directory: r2revive/mods
+      run: |
+        failed=0
+        same() {
+          diff <(grep -v 'debug probe, temporary' "$1") <(grep -v 'debug probe, temporary' "$2") && return
+          echo "::error::$1 and $2 must be the same"
+          failed=1
+        }
+        same R2Revive.{EA,Client}/mod/resource/ui/menus/video.menu
+        same R2Revive.{EA,Client}/mod/scripts/vscripts/ui/menu_revive_max_fps.nut
+        same R2Revive.{Stats,Client}/mod/scripts/vscripts/r2revive_accuracy.nut
+        exit $failed
+
   # R2Revive: upstream's nix-build job removed (cross-builds the Windows DLL on Linux with clang-cl; we build and ship with MSVC).
 
   format-check-cmake-files:

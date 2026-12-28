@@ -1,15 +1,17 @@
-// R2Revive.Stats accuracy: the local player's shots and hits per weapon. On an EA server they are the only shots this
-// client can see, so this is never about anyone else.
+// R2Revive accuracy: the local player's shots and hits per weapon, in both modes. On an EA server they are the only shots
+// this client can see, and Revive's servers leave them to it, so this is never about anyone else.
+// The same file in R2Revive.Stats (EA mode) and R2Revive.Client (Revive mode).
 // - A shot is one unit of ammo leaving the active main weapon, read every frame: half the guns fire from engine code,
 //   with no script callback on the client. A burst is several shots; a shotgun blast is one.
 // - A hit is a damage event the server sends for the hit marker. A shotgun shot is a hit if any pellet hit, and a splash
 //   weapon's shot if it damaged anything: their damage events close together are one shot (GroupWindow), and each kind
 //   of target counts once for it.
 // - Misses are shots minus shots that hit; a miss has no target.
-// Only while the match is in play (evac never counts). Every shot and hit is also a line in
-// <profile>/stats/shots_current.jsonl, which holds the current game only. The counts per weapon become one `accuracy`
-// line in the stats log: staged every second (statslog.cpp keeps it in stats/accuracy_pending.json) and written at the
-// end of the game, or, when the game was left, back in the lobby or at the next game's start.
+// Only while the match is in play (evac never counts). The counts per weapon are staged every second as one `accuracy`
+// object and go out at the end of the game, or, when the game was left, back in the lobby or at the next game's start.
+// EA mode: out is a line in the stats log, staged is stats/accuracy_pending.json, and every shot and hit is also a line in
+// <profile>/stats/shots_current.jsonl, which holds the current game only (statslog.cpp).
+// Revive mode: out is to Revive, staged is in memory, and nothing is written to disk (accuracyupload.cpp).
 
 global function R2R_Accuracy_Start
 global function R2R_Accuracy_End
@@ -75,6 +77,7 @@ struct AimTarget
 
 struct {
 	bool counting = false // from the start of the game until its end
+	bool raw = false // every shot and hit is also a line in the shots file (EA mode)
 	table< string, array<int> > counts
 	bool dirty = false
 	float nextStageTime = 0.0
@@ -99,7 +102,7 @@ void function R2R_Accuracy_Start()
 	{
 		// A summary still staged is from a game that was left without getting back to the lobby: it goes before this one
 		R2R_AccuracyFlush()
-		R2R_ShotsBegin()
+		file.raw = R2R_ShotsBegin()
 		file.counting = true
 		R2R_AddCallback_OnPlayerDidDamageParams( OnAccuracyDamage )
 		thread ShotThink()
@@ -726,7 +729,8 @@ float function RawTime()
 
 void function WriteRaw( table line )
 {
-	R2R_ShotsAppend( EncodeJSON( line ) )
+	if ( file.raw )
+		R2R_ShotsAppend( EncodeJSON( line ) )
 }
 
 // Printed a few times only for each kind of error, as a poll that fails every frame would flood the console; kept as raw
@@ -739,7 +743,7 @@ void function NoteError( string what, var ex )
 	file.errors[ what ] = count
 
 	if ( count <= R2R_ACC_MAX_ERRORS_PRINTED )
-		printt( "[R2Revive.Stats] accuracy " + what + " failed:", ex )
+		printt( "[R2Revive] accuracy " + what + " failed:", ex )
 
 	if ( count <= R2R_ACC_MAX_ERRORS_RAW )
 	{

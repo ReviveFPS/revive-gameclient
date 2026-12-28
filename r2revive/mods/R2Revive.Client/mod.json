@@ -97,6 +97,17 @@
 			"ClientCallback": {
 				"After": "RvConnTest_ClientInit"
 			}
+		},
+		{
+			"Path": "r2revive_accuracy.nut",
+			"RunOn": "CLIENT && MP"
+		},
+		{
+			"Path": "client/revive_accuracy.gnut",
+			"RunOn": "CLIENT && MP",
+			"ClientCallback": {
+				"After": "ReviveAccuracy_ClientInit"
+			}
 		}
 	]
 }

@@ -14,7 +14,9 @@ The Revive launcher starts the game in one of two modes:
 - **Revive mode** plays on Revive's own servers. It adds Revive friends and parties in the game's lobby, Find Game,
   release notes in the main menu, and gameplay changes that exist only in Revive mode, such as the Pilot Hunter kit.
 
-Both modes add a Max FPS setting, a field of view up to 120 and a log of your match stats, kept on your PC.
+Both modes add a Max FPS setting and a field of view up to 120, and count your own shots and hits. In EA mode the client
+also logs each match on your PC, and the Revive launcher sends the logged matches to your Revive account. In Revive mode
+the servers record the match, and the client sends Revive your shots and hits.
 
 ## Getting it
 
