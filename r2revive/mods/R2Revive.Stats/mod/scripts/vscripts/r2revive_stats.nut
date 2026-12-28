@@ -14,6 +14,8 @@ const float R2R_STATS_TITANFALL_MIN_GAP = 1.0 // shorter gaps without a titan ar
 const float R2R_STATS_TITANFALL_MIN_REPEAT = 15.0 // closer is one titan seen twice: real gaps were 8 s or less, or 40 s or more
 const float R2R_STATS_EMBARK_RANGE = 400.0
 const float R2R_STATS_EMBARK_MEMORY = 1.0 // the kill can clear the victim's embark state before the event reaches us
+const float R2R_STATS_RIDE_MEMORY = 1.0 // likewise for the titan or dropship the victim was attached to
+const float R2R_STATS_RIDE_OFFSET_MAX = 150.0 // an attached position is this close to 0 0 0; the longest seen was about 95
 const float R2R_STATS_EJECT_WINDOW = 1.0 // how soon after being in a titan a launch counts as an eject
 const float R2R_STATS_EJECT_MIN_SPEED = 500.0 // upward; the server launches at 1500+, a normal disembark has no launch
 const float R2R_STATS_EJECT_MIN_RISE = 200.0 // in case another player's velocity doesn't reach this client
@@ -31,6 +33,9 @@ struct {
 	table<string, float> noTitanSince // negative while the player has a titan
 	table<string, float> lastTitanfallTime
 	table<string, float> embarkingAt
+	table<string, entity> ride // what each pilot was last attached to (a titan they rodeo, a dropship)
+	table<string, vector> ridePos
+	table<string, float> rideTime
 	table<string, float> lastTitanTime
 	table<string, float> lastTitanZ
 	table<string, bool> ejecting
@@ -169,7 +174,7 @@ void function AddEntityInfo( table event, string prefix, entity ent )
 			AddPlayerId( event, prefix + "_id", player )
 
 		event[ prefix + "_team" ] <- ent.GetTeam()
-		AddPosition( event, prefix + "_", ent.GetOrigin() )
+		AddEntityPosition( event, prefix, ent )
 		if ( ent.IsPlayer() )
 		{
 			vector angles = ent.EyeAngles()
@@ -182,6 +187,63 @@ void function AddEntityInfo( table event, string prefix, entity ent )
 	catch ( ex )
 	{
 		printt( "[R2Revive.Stats] entity info failed:", ex )
+	}
+}
+
+// While something is attached to a titan or dropship, this client can report its position relative to that instead of the
+// map: a rodeoing pilot killed anywhere showed up beside 0 0 0. Those get the position of what they were attached to, and
+// <prefix>_riding. The servers read map positions either way.
+void function AddEntityPosition( table event, string prefix, entity ent )
+{
+	vector origin = ent.GetOrigin()
+	if ( Length( origin ) < R2R_STATS_RIDE_OFFSET_MAX && ( ent.IsPlayer() || ent.IsNPC() ) )
+	{
+		vector ridePos = RidePosition( ent, origin )
+		// A ride that is itself near 0 0 0 can't be told apart, and there the error is small
+		if ( Distance( ridePos, origin ) > R2R_STATS_RIDE_OFFSET_MAX * 2.0 )
+		{
+			origin = ridePos
+			event[ prefix + "_riding" ] <- true
+		}
+	}
+	AddPosition( event, prefix + "_", origin )
+}
+
+// Where the thing `ent` is attached to is, or was up to a moment ago; `fallback` when it isn't attached to anything
+vector function RidePosition( entity ent, vector fallback )
+{
+	entity ride = ent.GetParent()
+	if ( IsValid( ride ) )
+		return ride.GetOrigin()
+
+	if ( !ent.IsPlayer() )
+		return fallback
+
+	string name = ent.GetPlayerName()
+	if ( !( name in file.rideTime ) || Time() - file.rideTime[ name ] > R2R_STATS_RIDE_MEMORY )
+		return fallback
+
+	if ( IsValid( file.ride[ name ] ) )
+		return file.ride[ name ].GetOrigin()
+	return file.ridePos[ name ] // destroyed along with the pilot
+}
+
+// Remembers what each pilot is attached to, since dying detaches them
+void function PollRides()
+{
+	foreach ( p in GetPlayerArray() )
+	{
+		if ( p.IsTitan() || !IsAlive( p ) )
+			continue
+
+		entity ride = p.GetParent()
+		if ( !IsValid( ride ) )
+			continue
+
+		string name = p.GetPlayerName()
+		file.ride[ name ] <- ride
+		file.ridePos[ name ] <- ride.GetOrigin()
+		file.rideTime[ name ] <- Time()
 	}
 }
 
@@ -385,6 +447,7 @@ void function PollThink()
 		RunPoll( PollGameState )
 		RunPoll( PollScore )
 		RunPoll( PollTitans )
+		RunPoll( PollRides )
 		RunPoll( PollLocalTitan )
 		RunPoll( PollAssists )
 		RunPoll( PollRoster )
